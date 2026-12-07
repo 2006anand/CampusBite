@@ -1,0 +1,210 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("CampusBite End-to-End Production Flow", () => {
+  const uniqueEmail = `e2e.student.${Date.now()}@campusbite.edu`;
+
+  test("Public pages load with zero dead links and real database menu", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", {
+        name: /Your Campus Cravings, Just a Tap Away/i,
+      })
+    ).toBeVisible();
+    await expect(page.getByText(/Mid-sem fuel alert/i)).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Explore Menu" }).click();
+    await expect(page).toHaveURL(/\/menu/);
+    await expect(page.getByRole("link", { name: "Back to Home" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Today's Live Menu/i })
+    ).toBeVisible();
+
+    // Search & filter
+    await page.getByPlaceholder(/Search dosa/i).fill("Dosa");
+    await expect(page.getByText("Crispy Ghee Masala Dosa")).toBeVisible();
+
+    // Open Food Details
+    await page.getByText("Crispy Ghee Masala Dosa").first().click();
+    await expect(page).toHaveURL(/\/menu\/cb-masala-dosa/);
+    await expect(
+      page.getByRole("heading", { name: "Crispy Ghee Masala Dosa" })
+    ).toBeVisible();
+
+    // About page
+    await page.goto("/about");
+    await expect(
+      page.getByRole("heading", { name: /Reimagining Campus Dining/i })
+    ).toBeVisible();
+  });
+
+  test("Student registers, adds to cart, checks out with Cash, tracks order, and Kitchen/Admin update status", async ({
+    page,
+  }) => {
+    // 1. Register new student
+    await page.goto("/register");
+    await page.getByLabel("Full Name").fill("E2E Student");
+    await page.getByLabel("Campus Email").fill(uniqueEmail);
+    await page.getByLabel("Phone Number (Optional)").fill("+91 9988776655");
+    await page.getByLabel(/Password/i).fill("StudentPass@123");
+    await page.getByRole("button", { name: /Create Account/i }).click();
+
+    await expect(page).toHaveURL(/\/student\/dashboard/);
+    await expect(
+      page.getByRole("heading", { name: /Hey, E2E/i })
+    ).toBeVisible();
+
+    // 2. Student cannot access /admin/dashboard
+    await page.goto("/admin/dashboard");
+    await expect(page).toHaveURL(/\/student\/dashboard/);
+
+    // 3. Browse menu and add item to cart
+    await page.goto("/menu");
+    const addBtn = page
+      .getByRole("button", { name: /Add Crispy Ghee Masala Dosa to cart/i });
+    await addBtn.click();
+    await expect(page.getByText("Added to your cart!")).toBeVisible();
+
+    // 4. Open Cart Drawer & go to Checkout
+    await page.getByRole("button", { name: "Open cart" }).first().click();
+    await expect(page.getByRole("heading", { name: "Your Cart" })).toBeVisible();
+    await page.getByRole("button", { name: /Proceed to Checkout/i }).click();
+    await expect(page).toHaveURL(/\/checkout/);
+
+    // Test Razorpay fallback when test keys are not set: never shows "Your cart is empty"
+    await page.getByLabel(/Pay Online/i).check();
+    await page
+      .getByLabel(/Special Kitchen Instructions/i)
+      .fill("E2E test extra sambar");
+    await page.getByRole("button", { name: /Pay & Confirm/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Online Payment Setup Required/i })
+    ).toBeVisible();
+    await expect(page.getByText(/Your cart is empty/i)).toHaveCount(0);
+
+    // 5. Switch saved order to Cash on Pickup and redirect to live order tracker
+    await page.getByRole("button", { name: /Switch to Cash on Pickup/i }).click();
+
+    await expect(page).toHaveURL(/\/student\/dashboard\?tab=orders/);
+    await expect(page.getByText(/E2E test extra sambar/i)).toBeVisible();
+
+    // Capture the created order number
+    const orderNumberLocator = page.locator("span.font-mono.font-extrabold").first();
+    const orderNumber = (await orderNumberLocator.textContent())?.trim() ?? "";
+    expect(orderNumber).toMatch(/^CB-/);
+
+    // 6. Open printable receipt modal
+    await page.getByRole("button", { name: /Receipt/i }).first().click();
+    await expect(page.getByText(`Receipt — ${orderNumber}`)).toBeVisible();
+    await page.getByRole("button", { name: "Close dialog" }).click();
+
+    // 7. Logout student
+    await page.getByRole("button", { name: /Logout/i }).click();
+    await expect(page).toHaveURL("/");
+
+    // 8. Login as Kitchen Staff and advance order status
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Kitchen" }).click();
+    await page.getByRole("button", { name: /Sign In/i }).click();
+    await expect(page).toHaveURL(/\/kitchen/);
+
+    const kitchenCard = page.locator("article", { hasText: orderNumber });
+    await expect(kitchenCard).toBeVisible();
+    await kitchenCard.getByRole("button", { name: /Start Preparing/i }).click();
+    await expect(
+      page.locator("article", { hasText: orderNumber }).getByRole("button", {
+        name: /Mark Ready for Pickup/i,
+      })
+    ).toBeVisible();
+
+    // Kitchen staff cannot access /admin/dashboard
+    await page.goto("/admin/dashboard");
+    await expect(page).toHaveURL(/\/kitchen/);
+
+    // Logout kitchen
+    await page.getByRole("button", { name: /Logout/i }).click();
+
+    // 9. Login as Admin and verify Dashboard, Analytics, Orders & Menu tabs
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Admin" }).click();
+    await page.getByRole("button", { name: /Sign In/i }).click();
+    await expect(page).toHaveURL(/\/admin\/dashboard/);
+    await expect(page.getByText("Today's Revenue")).toBeVisible();
+
+    await page.getByRole("button", { name: "Orders", exact: true }).click();
+    await expect(page.getByText(orderNumber).first()).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Menu Management", exact: true })
+      .click();
+    await expect(page.getByText("Crispy Ghee Masala Dosa").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Analytics", exact: true }).click();
+    await expect(page.getByText("Weekly Revenue")).toBeVisible();
+
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: /Save Canteen Settings/i })
+    ).toBeVisible();
+  });
+
+  test("API security: unauthenticated and unauthorized access is blocked", async ({
+    request,
+  }) => {
+    const unauthAdmin = await request.get("/api/admin/analytics");
+    expect(unauthAdmin.status()).toBe(401);
+
+    const unauthCart = await request.get("/api/cart");
+    expect(unauthCart.status()).toBe(401);
+
+    const badWebhook = await request.post("/api/webhooks/razorpay", {
+      data: { event: "payment.captured" },
+      headers: { "x-razorpay-signature": "invalid" },
+    });
+    expect(badWebhook.status()).toBe(401);
+
+    const healthRes = await request.get("/api/health");
+    expect(healthRes.status()).toBe(200);
+    const healthJson = await healthRes.json();
+    expect(healthJson.status).toBe("ok");
+    expect(healthJson.database).toBe("connected");
+  });
+
+  test("Responsive layout, image integrity, and zero console errors across desktop and mobile", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    const publicRoutes = ["/", "/menu", "/menu/cb-masala-dosa", "/about", "/login", "/register"];
+
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const route of publicRoutes) {
+        await page.goto(route, { waitUntil: "networkidle" });
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth
+        );
+        expect(overflow, `Horizontal overflow on ${route} at ${viewport.width}px`).toBe(false);
+
+        const brokenImages = await page.evaluate(() =>
+          Array.from(document.querySelectorAll("img"))
+            .filter((img) => !img.complete || img.naturalWidth === 0)
+            .map((img) => img.getAttribute("src"))
+        );
+        expect(brokenImages, `Broken images on ${route}`).toEqual([]);
+      }
+    }
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});

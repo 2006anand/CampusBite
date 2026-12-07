@@ -1,36 +1,113 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CampusBite — Tap. Order. Eat.
 
-## Getting Started
+A production-ready college canteen food ordering, kitchen display, payment processing, and SaaS analytics platform built with **Next.js App Router**, **TypeScript**, **PostgreSQL**, **Prisma ORM**, **Razorpay**, **Tailwind CSS**, and **Recharts**.
 
-First, run the development server:
+---
 
+## Key Features
+
+### Public Website
+- **Home (`/`)**: Hero showcase, live canteen open/closed status & announcement banner, food categories, popular dishes, How It Works, Why Choose CampusBite, FAQ accordion, and responsive footer.
+- **Menu (`/menu`)**: Real-time PostgreSQL search, category filtering, Veg/Non-Veg filter, price cap filter, sorting, availability badges, and instant add-to-cart.
+- **Food Details (`/menu/[id]`)**: Full dish view with ingredients, allergen warnings, preparation time, quantity selector, and add-to-cart.
+- **About (`/about`)**: Platform mission, canteen & student benefits.
+
+### Role-Based Portals
+- **Student Dashboard (`/student/dashboard`) & Checkout (`/checkout`)**:
+  - Persistent PostgreSQL-backed cart synced across sessions.
+  - Pickup time slot selection, special kitchen instructions, server-calculated tax & service fee.
+  - Visual 7-state order progress tracker (`Pending`, `Confirmed`, `Preparing`, `Ready for Pickup`, `Completed`, `Cancelled`, `Rejected`).
+  - Printable & downloadable order receipts, quick reorder, notifications, and profile management.
+- **Kitchen Display (`/kitchen`)**:
+  - Real-time 4-column Kanban board (`New Orders`, `Preparing`, `Ready for Pickup`, `Completed`) with 10-second auto-sync and server-authorized status transitions.
+  - Strictly isolated from admin financial settings.
+- **Admin Dashboard (`/admin/dashboard`)**:
+  - Live KPIs (Today's Revenue, Total/Pending/Completed Orders, Active Dishes, Average Order Value).
+  - Interactive Recharts analytics (Revenue Trend, Orders Volume, Top Selling Dishes, Order Status & Payment Distributions) with date-range filtering.
+  - Orders table with search, status/date filters, order detail modal, accept/reject with reason.
+  - Full Menu & Category CRUD with Cloudinary / validated local image upload and delete confirmation dialogs.
+  - Student account management, Payment ledger, and Canteen Settings (hours, tax %, service fee, cash toggle, pickup slots, announcements).
+
+### Security & Payments
+- `bcryptjs` password hashing (12 rounds), HTTP-only `SameSite=Lax` signed JWT sessions (`jose`), optional Google OAuth 2.0.
+- Next.js 16 `proxy.ts` + server-side `requireAuth()` / `requireRole()` guards on every API route and protected page.
+- Sliding-window rate limiting on auth & order/payment endpoints.
+- **Razorpay Integration**: Server-authoritative order amounts from DB, HMAC-SHA256 signature verification (`/api/payments/verify`), idempotent webhook processing (`/api/webhooks/razorpay`).
+
+---
+
+## Local Development Setup
+
+### 1. Install Dependencies
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env`:
+```bash
+cp .env.example .env
+```
+Update `DATABASE_URL` and `AUTH_SECRET` (generate with `openssl rand -base64 32`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 3. Start PostgreSQL
+Use your local/cloud PostgreSQL (Neon, Supabase, or the included local `embedded-postgres` helper):
+```bash
+npm run db:start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 4. Run Migrations & Seed Data
+```bash
+npx prisma migrate dev
+npm run db:seed
+```
 
-## Learn More
+Seeded accounts:
+- **Admin**: `admin@campusbite.edu` / `Admin@123`
+- **Kitchen**: `kitchen@campusbite.edu` / `Kitchen@123`
+- **Student**: `aarav@campusbite.edu` / `Student@123`
 
-To learn more about Next.js, take a look at the following resources:
+### 5. Run Development or Production Server
+```bash
+npm run dev
+# or production:
+npm run build && npm run start
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Razorpay & Optional Integrations
 
-## Deploy on Vercel
+- **Razorpay Test Mode**: Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `NEXT_PUBLIC_RAZORPAY_KEY_ID` in `.env`. Without these keys, online Razorpay checkout displays a setup prompt instead of simulating fake payments, while Cash on Pickup (when enabled in Admin Settings) works out of the box.
+- **Google OAuth**: Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (authorized redirect URI: `<APP_URL>/api/auth/google/callback`).
+- **Cloudinary**: Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Falls back to validated local uploads in `/public/uploads`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Automated Testing
+
+```bash
+# Type check & Lint
+npx tsc --noEmit && npm run lint
+
+# Unit & PostgreSQL Integration Tests (Vitest)
+npm test
+
+# End-to-End Tests (Playwright - requires running app on port 3010)
+npm run test:e2e
+```
+
+---
+
+## Deployment (Vercel + Neon/Supabase)
+
+1. Provision a PostgreSQL database on **Neon** or **Supabase** and copy the pooled connection string into `DATABASE_URL` (e.g., append `?sslmode=require` for Neon or `?pgbouncer=true` for Supabase pooler).
+2. Push this repository to GitHub (or deploy via Vercel CLI) and import it into **Vercel**.
+3. Add all required environment variables from `.env.example` in **Vercel → Settings → Environment Variables** (`DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, plus optional Razorpay, Google OAuth, and Cloudinary keys — note Cloudinary is required for admin image uploads on Vercel's read-only serverless filesystem).
+4. Run migrations & seed against your production database:
+   ```bash
+   DATABASE_URL="your-prod-postgres-url" npx prisma migrate deploy
+   DATABASE_URL="your-prod-postgres-url" npm run db:seed
+   ```
+5. Verify your live deployment via `GET https://your-domain.vercel.app/api/health` (confirms PostgreSQL connectivity and integration status).
+6. Configure your Razorpay webhook URL to `https://your-domain.vercel.app/api/webhooks/razorpay` for `payment.captured`, `order.paid`, and `payment.failed` events.
