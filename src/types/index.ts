@@ -71,6 +71,9 @@ export interface OrderDTO {
   id: string;
   orderNumber: string;
   userId: string;
+  collegeId: string;
+  campusId: string;
+  canteenId: string;
   user?: {
     id: string;
     name: string;
@@ -78,6 +81,7 @@ export interface OrderDTO {
     phone: string | null;
   };
   subtotal: number;
+  discount: number;
   tax: number;
   serviceCharge: number;
   totalAmount: number;
@@ -90,6 +94,40 @@ export interface OrderDTO {
   createdAt: string;
   updatedAt: string;
   items: OrderItemDTO[];
+  latestPayment?: PaymentSummaryDTO | null;
+}
+
+export interface RefundDTO {
+  id: string;
+  paymentId: string;
+  orderId: string;
+  providerRefundId: string | null;
+  amount: number;
+  reason: string;
+  status: string;
+  initiatedAt: string;
+  processedAt: string | null;
+}
+
+export interface PaymentSummaryDTO {
+  id: string;
+  orderId: string;
+  internalRef: string | null;
+  provider: string;
+  providerOrderId: string;
+  providerPaymentId: string | null;
+  paymentMethod: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  signatureVerified: boolean;
+  transactionReference: string | null;
+  failureCode: string | null;
+  failureDescription: string | null;
+  expiresAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  refunds?: RefundDTO[];
 }
 
 export interface NotificationDTO {

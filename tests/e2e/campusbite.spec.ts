@@ -12,7 +12,11 @@ test.describe("CampusBite End-to-End Production Flow", () => {
         name: /Your Campus Cravings, Just a Tap Away/i,
       })
     ).toBeVisible();
+    await expect(
+      page.getByText("Bengal College Of Engineering And Technology, Durgapur")
+    ).toBeVisible();
     await expect(page.getByText(/Mid-sem fuel alert/i)).toHaveCount(0);
+    await expect(page.getByText(/#CB-2041/i)).toHaveCount(0);
 
     await page.getByRole("link", { name: "Explore Menu" }).click();
     await expect(page).toHaveURL(/\/menu/);
@@ -59,12 +63,22 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await page.goto("/admin/dashboard");
     await expect(page).toHaveURL(/\/student\/dashboard/);
 
-    // 3. Browse menu and add item to cart
+    // 3. Browse menu, add item to cart, and verify inline - 1 + stepper
     await page.goto("/menu");
-    const addBtn = page
-      .getByRole("button", { name: /Add Crispy Ghee Masala Dosa to cart/i });
+    const addBtn = page.getByRole("button", {
+      name: /Add Crispy Ghee Masala Dosa to cart/i,
+    });
     await addBtn.click();
     await expect(page.getByText("Added to your cart!")).toBeVisible();
+    await expect(page.getByTestId("qty-cb-masala-dosa")).toHaveText("1");
+    await page
+      .getByRole("button", { name: /Increase Crispy Ghee Masala Dosa quantity/i })
+      .click();
+    await expect(page.getByTestId("qty-cb-masala-dosa")).toHaveText("2");
+    await page
+      .getByRole("button", { name: /Decrease Crispy Ghee Masala Dosa quantity/i })
+      .click();
+    await expect(page.getByTestId("qty-cb-masala-dosa")).toHaveText("1");
 
     // 4. Open Cart Drawer & go to Checkout
     await page.getByRole("button", { name: "Open cart" }).first().click();
@@ -164,11 +178,44 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     });
     expect(badWebhook.status()).toBe(401);
 
+    const badPaymentWebhook = await request.post("/api/payments/webhook", {
+      data: { event: "payment.captured" },
+      headers: { "x-razorpay-signature": "invalid" },
+    });
+    expect(badPaymentWebhook.status()).toBe(401);
+
+    const unauthRefund = await request.post("/api/payments/fake-id/refund", {
+      data: { reason: "Unauthorized refund" },
+    });
+    expect(unauthRefund.status()).toBe(401);
+
     const healthRes = await request.get("/api/health");
     expect(healthRes.status()).toBe(200);
     const healthJson = await healthRes.json();
     expect(healthJson.status).toBe("ok");
     expect(healthJson.database).toBe("connected");
+  });
+
+  test("Login rejects bad credentials and preserves valid student session across reload", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email Address").fill("aarav@campusbite.edu");
+    await page.getByLabel("Password").fill("WrongPassword123");
+    await page.getByRole("button", { name: /Sign In/i }).click();
+    await expect(page.getByText(/Invalid email or password/i)).toBeVisible();
+
+    // Valid seeded student login
+    await page.getByRole("button", { name: "Student" }).click();
+    await page.getByRole("button", { name: /Sign In/i }).click();
+    await expect(page).toHaveURL(/\/student\/dashboard/);
+
+    // Reload page to verify HTTP-only session cookie persists cleanly
+    await page.reload();
+    await expect(page).toHaveURL(/\/student\/dashboard/);
+    await expect(
+      page.getByRole("heading", { name: /Hey, Aarav/i })
+    ).toBeVisible();
   });
 
   test("Responsive layout, image integrity, and zero console errors across desktop and mobile", async ({

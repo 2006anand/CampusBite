@@ -1,6 +1,11 @@
 export interface RazorpayLaunchResult {
   status: "verified" | "failed" | "dismissed" | "not_configured" | "error";
   message?: string;
+  paymentId?: string;
+  providerPaymentId?: string;
+  transactionReference?: string | null;
+  paymentMethod?: string | null;
+  paidAt?: string;
 }
 
 declare global {
@@ -29,10 +34,15 @@ export function loadRazorpayScript(): Promise<boolean> {
 export async function initiateRazorpayPayment(params: {
   orderId: string;
   orderNumber: string;
+  retryPaymentId?: string;
   prefill?: { name?: string; email?: string; contact?: string };
   onComplete: (result: RazorpayLaunchResult) => void | Promise<void>;
 }): Promise<void> {
-  const payRes = await fetch("/api/payments/create", {
+  const endpoint = params.retryPaymentId
+    ? `/api/payments/${params.retryPaymentId}/retry`
+    : "/api/payments/create-order";
+
+  const payRes = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ orderId: params.orderId }),
@@ -63,6 +73,9 @@ export async function initiateRazorpayPayment(params: {
     return;
   }
 
+  const gatewayPaymentRecordId: string | undefined = payJson.data.paymentId;
+  let handled = false;
+
   const rp = new window.Razorpay({
     key: payJson.data.keyId,
     amount: payJson.data.amount,
@@ -72,11 +85,27 @@ export async function initiateRazorpayPayment(params: {
     order_id: payJson.data.razorpayOrderId,
     prefill: params.prefill ?? {},
     theme: { color: "#FFD43B" },
+    // Prioritize UPI Intent & Dynamic UPI QR alongside standard checkout options
+    config: {
+      display: {
+        blocks: {
+          upi: {
+            name: "Pay via UPI / QR",
+            instruments: [{ method: "upi" }],
+          },
+        },
+        sequence: ["block.upi"],
+        preferences: {
+          show_default_blocks: true,
+        },
+      },
+    },
     handler: async (response: {
       razorpay_order_id: string;
       razorpay_payment_id: string;
       razorpay_signature: string;
     }) => {
+      handled = true;
       const verifyRes = await fetch("/api/payments/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -89,23 +118,48 @@ export async function initiateRazorpayPayment(params: {
       });
       const verifyJson = await verifyRes.json();
       if (verifyRes.ok && verifyJson.success) {
-        await params.onComplete({ status: "verified" });
+        await params.onComplete({
+          status: "verified",
+          paymentId: verifyJson.data.paymentId,
+          providerPaymentId: verifyJson.data.providerPaymentId,
+          transactionReference: verifyJson.data.transactionReference,
+          paymentMethod: verifyJson.data.paymentMethod,
+          paidAt: verifyJson.data.paidAt,
+        });
       } else {
         await params.onComplete({
           status: "failed",
+          paymentId: gatewayPaymentRecordId,
           message: verifyJson.error || "Payment verification failed",
         });
       }
     },
     modal: {
       ondismiss: () => {
-        void params.onComplete({ status: "dismissed" });
+        if (handled) return;
+        if (gatewayPaymentRecordId) {
+          void fetch(`/api/payments/${gatewayPaymentRecordId}/cancel`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "Student closed Razorpay checkout" }),
+          }).catch(() => {});
+        }
+        void params.onComplete({
+          status: "dismissed",
+          paymentId: gatewayPaymentRecordId,
+        });
       },
     },
   });
 
-  rp.on("payment.failed", () => {
-    void params.onComplete({ status: "failed", message: "Payment failed" });
+  rp.on("payment.failed", (resp: unknown) => {
+    handled = true;
+    const errObj = resp as { error?: { description?: string } };
+    void params.onComplete({
+      status: "failed",
+      paymentId: gatewayPaymentRecordId,
+      message: errObj?.error?.description || "Payment failed at gateway",
+    });
   });
 
   rp.open();

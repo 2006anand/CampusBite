@@ -107,6 +107,26 @@ export const verifyPaymentSchema = z.object({
   razorpaySignature: z.string().min(1),
 });
 
+export const createPaymentOrderSchema = z.object({
+  orderId: z.string().min(1, "Order ID is required"),
+});
+
+export const cancelPaymentSchema = z.object({
+  reason: z.string().trim().max(250).optional().or(z.literal("")),
+});
+
+export const refundRequestSchema = z.object({
+  amount: z.coerce
+    .number()
+    .positive("Refund amount must be greater than 0")
+    .optional(),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Refund reason is required")
+    .max(250),
+});
+
 export const canteenSettingsSchema = z.object({
   canteenName: z.string().trim().min(2).max(100),
   isOpen: z.boolean(),

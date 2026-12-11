@@ -27,6 +27,19 @@ export function OrderStatusTracker({
     );
   }
 
+  if (status === "PAYMENT_PENDING") {
+    const meta = ORDER_STATUS_META[status];
+    return (
+      <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+        <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-bold text-sm text-amber-900">{meta.label}</p>
+          <p className="text-xs text-amber-800 mt-0.5">{meta.description}</p>
+        </div>
+      </div>
+    );
+  }
+
   const currentIdx = ORDER_STATUS_FLOW.indexOf(status);
 
   return (

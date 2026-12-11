@@ -1,13 +1,18 @@
 import type { NextConfig } from "next";
 
+const isLocalMac =
+  !process.env.VERCEL &&
+  !process.env.RAILWAY_ENVIRONMENT &&
+  process.platform === "darwin";
+
 const nextConfig: NextConfig = {
-  ...(process.env.VERCEL
-    ? {}
-    : {
+  ...(isLocalMac
+    ? {
         experimental: {
           turbopackPluginRuntimeStrategy: "forceWorkerThreads",
         },
-      }),
+      }
+    : {}),
   images: {
     unoptimized: true,
     remotePatterns: [

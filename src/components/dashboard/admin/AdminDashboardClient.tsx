@@ -29,6 +29,7 @@ import type {
   CategoryDTO,
   FoodItemDTO,
   OrderDTO,
+  RefundDTO,
 } from "@/types";
 import type { AdminAnalyticsDTO } from "@/services/analytics.service";
 import { formatCurrency, formatDateTime } from "@/lib/utils/format";
@@ -64,15 +65,20 @@ export interface PaymentRowDTO {
   id: string;
   orderId: string;
   orderNumber: string;
+  internalRef?: string | null;
   studentName: string;
   studentEmail: string;
   provider: string;
   providerOrderId: string;
   providerPaymentId: string | null;
+  paymentMethod?: string | null;
+  transactionReference?: string | null;
   amount: number;
   status: string;
   signatureVerified: boolean;
+  paidAt?: string | null;
   createdAt: string;
+  refunds?: RefundDTO[];
 }
 
 export function AdminDashboardClient({
@@ -157,6 +163,11 @@ export function AdminDashboardClient({
   );
   const [savingSettings, setSavingSettings] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
+
+  const [refundTarget, setRefundTarget] = useState<PaymentRowDTO | null>(null);
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [issuingRefund, setIssuingRefund] = useState(false);
 
   const refreshAnalytics = useCallback(async (days = analyticsDays) => {
     const res = await fetch(`/api/admin/analytics?days=${days}`, {
@@ -1150,65 +1161,122 @@ export function AdminDashboardClient({
                 <tr>
                   <th className="text-left px-5 py-3.5">Order #</th>
                   <th className="text-left px-4 py-3.5">Student</th>
-                  <th className="text-left px-4 py-3.5">Provider Order ID</th>
-                  <th className="text-left px-4 py-3.5">Payment ID</th>
+                  <th className="text-left px-4 py-3.5">Gateway / Ref</th>
+                  <th className="text-left px-4 py-3.5">Method / UTR</th>
                   <th className="text-left px-4 py-3.5">Amount</th>
-                  <th className="text-left px-4 py-3.5">Verified</th>
                   <th className="text-left px-4 py-3.5">Status</th>
-                  <th className="text-left px-5 py-3.5">Date</th>
+                  <th className="text-left px-4 py-3.5">Refunds</th>
+                  <th className="text-left px-4 py-3.5">Date</th>
+                  <th className="text-right px-5 py-3.5">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0F0E8]">
                 {payments.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={9}
                       className="text-center py-12 text-[#777777]"
                     >
                       No online payment transactions recorded yet.
                     </td>
                   </tr>
                 ) : (
-                  payments.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-5 py-3.5 font-mono font-bold">
-                        {p.orderNumber}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold">{p.studentName}</p>
-                        <p className="text-xs text-[#777777]">
-                          {p.studentEmail}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs">
-                        {p.providerOrderId}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-xs">
-                        {p.providerPaymentId || "—"}
-                      </td>
-                      <td className="px-4 py-3.5 font-bold">
-                        {formatCurrency(p.amount)}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs font-semibold">
-                        {p.signatureVerified ? "HMAC Verified ✓" : "Unverified"}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <StatusBadge
-                          label={p.status}
-                          className={
-                            p.status === "CAPTURED"
-                              ? "bg-emerald-50 text-[#16A34A] border-emerald-200"
-                              : p.status === "FAILED"
-                              ? "bg-red-50 text-[#DC2626] border-red-200"
-                              : "bg-amber-50 text-amber-800 border-amber-200"
-                          }
-                        />
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-[#777777]">
-                        {formatDateTime(p.createdAt)}
-                      </td>
-                    </tr>
-                  ))
+                  payments.map((p) => {
+                    const refundedTotal = (p.refunds ?? [])
+                      .filter((r) => r.status !== "FAILED")
+                      .reduce((sum, r) => sum + r.amount, 0);
+                    const remainingRefundable = Math.max(
+                      0,
+                      Math.round((p.amount - refundedTotal) * 100) / 100
+                    );
+                    const canRefund =
+                      ["PAID", "CAPTURED", "PARTIALLY_REFUNDED"].includes(
+                        p.status
+                      ) &&
+                      Boolean(p.providerPaymentId) &&
+                      remainingRefundable > 0;
+
+                    return (
+                      <tr key={p.id}>
+                        <td className="px-5 py-3.5 font-mono font-bold">
+                          {p.orderNumber}
+                          {p.internalRef && (
+                            <span className="block text-[10px] font-normal text-[#777777]">
+                              {p.internalRef}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <p className="font-semibold">{p.studentName}</p>
+                          <p className="text-xs text-[#777777]">
+                            {p.studentEmail}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-xs">
+                          <span className="block">{p.providerOrderId}</span>
+                          <span className="text-[#777777]">
+                            {p.providerPaymentId || "—"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs">
+                          <span className="font-semibold uppercase">
+                            {p.paymentMethod || p.provider}
+                          </span>
+                          <span className="block font-mono text-[11px] text-[#777777]">
+                            {p.transactionReference ||
+                              (p.signatureVerified ? "HMAC Verified" : "—")}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 font-bold">
+                          {formatCurrency(p.amount)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <StatusBadge
+                            label={p.status}
+                            className={
+                              p.status === "PAID" || p.status === "CAPTURED"
+                                ? "bg-emerald-50 text-[#16A34A] border-emerald-200"
+                                : p.status === "FAILED" || p.status === "EXPIRED"
+                                ? "bg-red-50 text-[#DC2626] border-red-200"
+                                : p.status === "REFUNDED" ||
+                                  p.status === "PARTIALLY_REFUNDED"
+                                ? "bg-blue-50 text-blue-800 border-blue-200"
+                                : "bg-amber-50 text-amber-800 border-amber-200"
+                            }
+                          />
+                        </td>
+                        <td className="px-4 py-3.5 text-xs">
+                          {refundedTotal > 0 ? (
+                            <span className="font-semibold text-blue-700">
+                              {formatCurrency(refundedTotal)} refunded
+                            </span>
+                          ) : (
+                            <span className="text-[#777777]">None</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-[#777777] whitespace-nowrap">
+                          {formatDateTime(p.createdAt)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          {canRefund ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setRefundTarget(p);
+                                setRefundAmount(String(remainingRefundable));
+                                setRefundReason("");
+                              }}
+                            >
+                              Refund
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-[#999999]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -1822,6 +1890,88 @@ export function AdminDashboardClient({
         message={`Delete category "${deleteCategoryTarget?.name}"? Categories with linked food items cannot be deleted until items are moved.`}
         confirmLabel="Delete Category"
       />
+
+      <Modal
+        open={Boolean(refundTarget)}
+        onClose={() => setRefundTarget(null)}
+        title={`Issue Refund — ${refundTarget?.orderNumber ?? ""}`}
+        description="Process a full or partial gateway refund via Razorpay."
+      >
+        {refundTarget && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setIssuingRefund(true);
+              try {
+                const res = await fetch(
+                  `/api/payments/${refundTarget.id}/refund`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      amount: Number(refundAmount),
+                      reason: refundReason,
+                    }),
+                  }
+                );
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                  showToast(json.error || "Refund failed", "error");
+                  return;
+                }
+                showToast("Refund initiated successfully", "success");
+                setRefundTarget(null);
+                await refreshAll();
+              } finally {
+                setIssuingRefund(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="block text-xs font-bold uppercase text-[#555555] mb-1">
+                Refund Amount (₹)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="1"
+                max={refundTarget.amount}
+                required
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-xl border border-[#E5E5DC] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase text-[#555555] mb-1">
+                Refund Reason
+              </label>
+              <textarea
+                rows={3}
+                required
+                minLength={3}
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                placeholder="E.g. Item out of stock / cancelled before prep"
+                className="w-full p-3 rounded-xl border border-[#E5E5DC] text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRefundTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" loading={issuingRefund}>
+                Confirm Refund
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

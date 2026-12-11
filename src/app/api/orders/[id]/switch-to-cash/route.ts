@@ -40,7 +40,10 @@ export async function PATCH(
       return apiError("Order is already paid", 400);
     }
 
-    if (existing.orderStatus !== "PENDING") {
+    if (
+      existing.orderStatus !== "PENDING" &&
+      existing.orderStatus !== "PAYMENT_PENDING"
+    ) {
       return apiError(
         "Only pending orders can be switched to Cash on Pickup",
         400
@@ -53,6 +56,7 @@ export async function PATCH(
         data: {
           paymentMethod: "CASH",
           paymentStatus: "PENDING",
+          orderStatus: "PENDING",
         },
         include: {
           items: true,

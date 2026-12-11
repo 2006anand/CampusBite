@@ -78,7 +78,7 @@ npm run build && npm run start
 
 ## Razorpay & Optional Integrations
 
-- **Razorpay Test Mode**: Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `NEXT_PUBLIC_RAZORPAY_KEY_ID` in `.env`. Without these keys, online Razorpay checkout displays a setup prompt instead of simulating fake payments, while Cash on Pickup (when enabled in Admin Settings) works out of the box.
+- **Razorpay Test Mode & UPI Payments**: Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `NEXT_PUBLIC_RAZORPAY_KEY_ID` in `.env`. Without these keys, online Razorpay checkout displays a setup prompt instead of simulating fake payments, while Cash on Pickup (when enabled in Admin Settings) works out of the box. See the complete [UPI Payment Architecture & Operations Guide](docs/UPI_PAYMENT_GUIDE.md) for UPI Intent, Dynamic QR, webhook testing, refunds, and live deployment steps.
 - **Google OAuth**: Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (authorized redirect URI: `<APP_URL>/api/auth/google/callback`).
 - **Cloudinary**: Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Falls back to validated local uploads in `/public/uploads`.
 
@@ -99,7 +99,23 @@ npm run test:e2e
 
 ---
 
-## Deployment (Vercel + Neon/Supabase)
+## Deployment (Railway or Vercel + Managed PostgreSQL)
+
+### Option A: Deploy to Railway (Recommended All-in-One)
+`railway.json` + `scripts/railway-start.mjs` are pre-configured for Nixpacks builds (`npm run build`), automatic Prisma migrations (`prisma migrate deploy`), automatic one-time initial seeding on empty databases, and `/api/health` healthchecks.
+
+1. Create a new project at https://railway.app/new → **Deploy from GitHub repo** → select `2006anand/CampusBite`.
+2. Click **+ New → Database → Add PostgreSQL** in the same Railway project.
+3. In your Next.js service **Variables**, add:
+   - `DATABASE_URL` → `${{Postgres.DATABASE_URL}}` (Railway variable reference)
+   - `AUTH_SECRET` → 32+ random characters (`openssl rand -base64 32`)
+   - `NEXT_PUBLIC_APP_URL` → `https://<your-service>.up.railway.app`
+   - Optional integrations: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+4. On first deploy, `npm run start:railway` automatically runs `prisma migrate deploy` and seeds the initial menu, canteen settings, and demo accounts if the database is empty. (To manually re-run seed later: `railway run npm run db:seed`).
+5. Verify `GET https://<your-service>.up.railway.app/api/health` returns `{"status":"ok","database":"connected",...}`.
+6. Set your Razorpay Webhook URL to `https://<your-service>.up.railway.app/api/payments/webhook`.
+
+### Option B: Deploy to Vercel + Neon/Supabase
 
 1. Provision a PostgreSQL database on **Neon** or **Supabase** and copy the pooled connection string into `DATABASE_URL` (e.g., append `?sslmode=require` for Neon or `?pgbouncer=true` for Supabase pooler).
 2. Push this repository to GitHub (or deploy via Vercel CLI) and import it into **Vercel**.

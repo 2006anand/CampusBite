@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
+import { getPublicOrigin } from "@/lib/utils/origin";
 import {
   getDashboardPathForRole,
   setSessionCookie,
@@ -23,8 +24,7 @@ export async function GET(request: Request) {
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
+  const appUrl = getPublicOrigin(request);
 
   if (!clientId || !clientSecret) {
     return NextResponse.redirect(

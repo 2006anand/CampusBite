@@ -92,9 +92,9 @@ export async function POST(request: Request) {
       return apiSuccess({ url: uploadedUrl, provider: "cloudinary" });
     }
 
-    if (process.env.VERCEL === "1") {
+    if (process.env.VERCEL === "1" || Boolean(process.env.RAILWAY_ENVIRONMENT)) {
       return apiError(
-        "Cloudinary credentials are required for image uploads on Vercel. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.",
+        "Cloudinary credentials are required for image uploads in cloud deployments (Vercel/Railway). Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.",
         503
       );
     }

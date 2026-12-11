@@ -1,4 +1,4 @@
-import { Prisma, type OrderStatus, type PaymentMethod, type UserRole } from "@prisma/client";
+import { Prisma, type OrderStatus, type PaymentMethod, type PaymentStatus, type UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
   calculateOrderPricing,
@@ -7,7 +7,7 @@ import {
 } from "@/lib/utils/format";
 import { canTransitionOrderStatus, ORDER_STATUS_META } from "@/lib/utils/order-status";
 import { getCanteenSettings } from "@/services/settings.service";
-import type { OrderDTO } from "@/types";
+import type { OrderDTO, PaymentSummaryDTO } from "@/types";
 
 export class OrderError extends Error {
   status: number;
@@ -21,12 +21,16 @@ export function serializeOrder(order: {
   id: string;
   orderNumber: string;
   userId: string;
+  collegeId: string;
+  campusId: string;
+  canteenId: string;
   subtotal: Prisma.Decimal;
+  discount: Prisma.Decimal;
   tax: Prisma.Decimal;
   serviceCharge: Prisma.Decimal;
   totalAmount: Prisma.Decimal;
   paymentMethod: PaymentMethod;
-  paymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED";
+  paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
   rejectionReason: string | null;
   pickupTime: string;
@@ -47,13 +51,81 @@ export function serializeOrder(order: {
     quantity: number;
     totalPrice: Prisma.Decimal;
   }>;
+  payments?: Array<{
+    id: string;
+    orderId: string;
+    internalRef: string | null;
+    provider: string;
+    providerOrderId: string;
+    providerPaymentId: string | null;
+    paymentMethod: string | null;
+    amount: Prisma.Decimal;
+    currency: string;
+    status: string;
+    signatureVerified: boolean;
+    transactionReference: string | null;
+    failureCode: string | null;
+    failureDescription: string | null;
+    expiresAt: Date | null;
+    paidAt: Date | null;
+    createdAt: Date;
+    refunds?: Array<{
+      id: string;
+      paymentId: string;
+      orderId: string;
+      providerRefundId: string | null;
+      amount: Prisma.Decimal;
+      reason: string;
+      status: string;
+      initiatedAt: Date;
+      processedAt: Date | null;
+    }>;
+  }>;
 }): OrderDTO {
+  const latest = order.payments?.[0];
+  const latestPayment: PaymentSummaryDTO | null = latest
+    ? {
+        id: latest.id,
+        orderId: latest.orderId,
+        internalRef: latest.internalRef,
+        provider: latest.provider,
+        providerOrderId: latest.providerOrderId,
+        providerPaymentId: latest.providerPaymentId,
+        paymentMethod: latest.paymentMethod,
+        amount: Number(latest.amount),
+        currency: latest.currency,
+        status: latest.status,
+        signatureVerified: latest.signatureVerified,
+        transactionReference: latest.transactionReference,
+        failureCode: latest.failureCode,
+        failureDescription: latest.failureDescription,
+        expiresAt: latest.expiresAt?.toISOString() ?? null,
+        paidAt: latest.paidAt?.toISOString() ?? null,
+        createdAt: latest.createdAt.toISOString(),
+        refunds: latest.refunds?.map((r) => ({
+          id: r.id,
+          paymentId: r.paymentId,
+          orderId: r.orderId,
+          providerRefundId: r.providerRefundId,
+          amount: Number(r.amount),
+          reason: r.reason,
+          status: r.status,
+          initiatedAt: r.initiatedAt.toISOString(),
+          processedAt: r.processedAt?.toISOString() ?? null,
+        })),
+      }
+    : null;
+
   return {
     id: order.id,
     orderNumber: order.orderNumber,
     userId: order.userId,
+    collegeId: order.collegeId,
+    campusId: order.campusId,
+    canteenId: order.canteenId,
     user: order.user,
     subtotal: Number(order.subtotal),
+    discount: Number(order.discount),
     tax: Number(order.tax),
     serviceCharge: Number(order.serviceCharge),
     totalAmount: Number(order.totalAmount),
@@ -73,6 +145,7 @@ export function serializeOrder(order: {
       quantity: item.quantity,
       totalPrice: Number(item.totalPrice),
     })),
+    latestPayment,
   };
 }
 
@@ -105,6 +178,15 @@ export async function createOrderFromCart(
   }
 
   const order = await prisma.$transaction(async (tx) => {
+    const student = await tx.user.findUnique({
+      where: { id: userId },
+      select: { id: true, isActive: true, collegeId: true, campusId: true },
+    });
+
+    if (!student || !student.isActive) {
+      throw new OrderError("Active student membership is required to place an order", 403);
+    }
+
     const cart = await tx.cart.findUnique({
       where: { userId },
       include: {
@@ -121,6 +203,12 @@ export async function createOrderFromCart(
     if (!cart || cart.items.length === 0) {
       throw new OrderError("Your cart is empty. Add items before checking out.", 400);
     }
+
+    const canteenIds = new Set(cart.items.map((ci) => ci.foodItem.canteenId));
+    if (canteenIds.size > 1) {
+      throw new OrderError("All items in an order must belong to the same canteen", 400);
+    }
+    const canteenId = cart.items[0]?.foodItem.canteenId ?? "default";
 
     const unavailable = cart.items.filter(
       (ci) => !ci.foodItem.isAvailable || !ci.foodItem.category.isActive
@@ -158,13 +246,17 @@ export async function createOrderFromCart(
       data: {
         orderNumber: generateOrderNumber(),
         userId,
+        collegeId: student.collegeId,
+        campusId: student.campusId,
+        canteenId,
         subtotal: pricing.subtotal,
+        discount: 0,
         tax: pricing.tax,
         serviceCharge: pricing.serviceCharge,
         totalAmount: pricing.totalAmount,
         paymentMethod: input.paymentMethod,
         paymentStatus: "PENDING",
-        orderStatus: "PENDING",
+        orderStatus: input.paymentMethod === "RAZORPAY" ? "PAYMENT_PENDING" : "PENDING",
         pickupTime: input.pickupTime,
         specialInstructions: input.specialInstructions || null,
         items: {
@@ -222,6 +314,11 @@ export async function getOrdersForUser(userId: string): Promise<OrderDTO[]> {
     include: {
       items: true,
       user: { select: { id: true, name: true, email: true, phone: true } },
+      payments: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        include: { refunds: { orderBy: { createdAt: "desc" } } },
+      },
     },
   });
   return orders.map(serializeOrder);
@@ -236,6 +333,11 @@ export async function getOrderByIdForActor(
     include: {
       items: true,
       user: { select: { id: true, name: true, email: true, phone: true } },
+      payments: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        include: { refunds: { orderBy: { createdAt: "desc" } } },
+      },
     },
   });
 

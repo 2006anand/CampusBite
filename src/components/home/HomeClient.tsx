@@ -77,10 +77,7 @@ export function HomeClient({
                     settings.isOpen ? "bg-[#16A34A]" : "bg-[#DC2626]"
                   }`}
                 />
-                {settings.canteenName} •{" "}
-                {settings.isOpen
-                  ? `Open Now (${settings.openingTime} – ${settings.closingTime})`
-                  : "Currently Closed"}
+                {settings.canteenName}
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#171717] leading-[1.08]">
@@ -142,28 +139,6 @@ export function HomeClient({
                   alt="CampusBite gourmet campus meal spread with burger, bowl, and cold coffee"
                   className="w-full h-full object-cover"
                 />
-
-                {/* Floating Live Order Card UI */}
-                <div className="absolute bottom-4 left-4 right-4 sm:right-auto sm:w-72 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-[#ECECE6] shadow-lg">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#777777]">
-                      Order #CB-2041
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#16A34A] text-[11px] font-bold border border-emerald-200">
-                      Ready for Pickup
-                    </span>
-                  </div>
-                  <p className="font-bold text-sm text-[#171717] mt-1">
-                    Masala Dosa + Cold Coffee
-                  </p>
-                  <div className="mt-2.5 flex items-center justify-between text-xs text-[#777777]">
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-[#171717]" />
-                      Counter 1
-                    </span>
-                    <span className="font-bold text-[#171717]">₹160.00</span>
-                  </div>
-                </div>
               </div>
             </motion.div>
           </div>

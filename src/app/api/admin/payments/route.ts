@@ -18,6 +18,9 @@ export async function GET() {
             user: { select: { name: true, email: true } },
           },
         },
+        refunds: {
+          orderBy: { createdAt: "desc" },
+        },
       },
     });
 
@@ -26,15 +29,30 @@ export async function GET() {
         id: p.id,
         orderId: p.orderId,
         orderNumber: p.order.orderNumber,
+        internalRef: p.internalRef,
         studentName: p.order.user.name,
         studentEmail: p.order.user.email,
         provider: p.provider,
         providerOrderId: p.providerOrderId,
         providerPaymentId: p.providerPaymentId,
+        paymentMethod: p.paymentMethod,
+        transactionReference: p.transactionReference,
         amount: Number(p.amount),
         status: p.status,
         signatureVerified: p.signatureVerified,
+        paidAt: p.paidAt?.toISOString() ?? null,
         createdAt: p.createdAt.toISOString(),
+        refunds: p.refunds.map((r) => ({
+          id: r.id,
+          paymentId: r.paymentId,
+          orderId: r.orderId,
+          providerRefundId: r.providerRefundId,
+          amount: Number(r.amount),
+          reason: r.reason,
+          status: r.status,
+          initiatedAt: r.initiatedAt.toISOString(),
+          processedAt: r.processedAt?.toISOString() ?? null,
+        })),
       })),
     });
   } catch (err) {

@@ -4,13 +4,18 @@ import { ZodError } from "zod";
 import { AuthError } from "@/lib/auth/session";
 import { CartError } from "@/services/cart.service";
 import { OrderError } from "@/services/order.service";
+import { PaymentError } from "@/lib/payments/state-machine";
 import { logEvent } from "@/lib/utils/logger";
 
 export function apiSuccess<T>(data: T, status = 200) {
   return NextResponse.json({ success: true, data }, { status });
 }
 
-export function apiError(message: string, status = 400, details?: unknown) {
+export function apiError(
+  message: string,
+  status = 400,
+  details?: unknown
+) {
   return NextResponse.json(
     { success: false, error: message, ...(details ? { details } : {}) },
     { status }
@@ -18,8 +23,17 @@ export function apiError(message: string, status = 400, details?: unknown) {
 }
 
 export function handleApiError(err: unknown) {
-  if (err instanceof AuthError || err instanceof CartError || err instanceof OrderError) {
-    return apiError(err.message, err.status);
+  if (
+    err instanceof AuthError ||
+    err instanceof CartError ||
+    err instanceof OrderError ||
+    err instanceof PaymentError
+  ) {
+    return apiError(
+      err.message,
+      err.status,
+      err instanceof PaymentError && err.code ? { code: err.code } : undefined
+    );
   }
   if (err instanceof ZodError) {
     const firstIssue = err.issues[0];

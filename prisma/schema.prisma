@@ -19,13 +19,20 @@ enum PaymentMethod {
 }
 
 enum PaymentStatus {
+  CREATED
   PENDING
+  AUTHORIZED
   PAID
   FAILED
+  CANCELLED
+  EXPIRED
+  REFUND_PENDING
+  PARTIALLY_REFUNDED
   REFUNDED
 }
 
 enum OrderStatus {
+  PAYMENT_PENDING
   PENDING
   CONFIRMED
   PREPARING
@@ -37,10 +44,29 @@ enum OrderStatus {
 
 enum PaymentRecordStatus {
   CREATED
+  PENDING
   AUTHORIZED
+  PAID
   CAPTURED
   FAILED
+  CANCELLED
+  EXPIRED
+  REFUND_PENDING
+  PARTIALLY_REFUNDED
   REFUNDED
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
 }
 
 model User {
@@ -51,17 +77,22 @@ model User {
   role         UserRole @default(STUDENT)
   phone        String?
   image        String?
+  collegeId    String   @default("bcet-durgapur")
+  campusId     String   @default("main-campus")
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  cart          Cart?
-  orders        Order[]
-  notifications Notification[]
-  auditLogs     AuditLog[]     @relation("AuditActor")
-  oauthAccounts OAuthAccount[]
+  cart             Cart?
+  orders           Order[]
+  payments         Payment[]
+  initiatedRefunds Refund[]       @relation("RefundInitiator")
+  notifications    Notification[]
+  auditLogs        AuditLog[]     @relation("AuditActor")
+  oauthAccounts    OAuthAccount[]
 
   @@index([role])
+  @@index([collegeId])
   @@index([createdAt])
 }
 
@@ -113,6 +144,7 @@ model FoodItem {
   price           Decimal  @db.Decimal(10, 2)
   image           String
   categoryId      String
+  canteenId       String   @default("default")
   isVeg           Boolean  @default(true)
   allergens       String?
   ingredients     String?
@@ -127,6 +159,7 @@ model FoodItem {
   orderItems OrderItem[]
 
   @@index([categoryId])
+  @@index([canteenId])
   @@index([isAvailable, isFeatured])
   @@index([name])
 }
@@ -161,7 +194,11 @@ model Order {
   id                  String        @id @default(cuid())
   orderNumber         String        @unique
   userId              String
+  collegeId           String        @default("bcet-durgapur")
+  campusId            String        @default("main-campus")
+  canteenId           String        @default("default")
   subtotal            Decimal       @db.Decimal(10, 2)
+  discount            Decimal       @default(0.00) @db.Decimal(10, 2)
   tax                 Decimal       @db.Decimal(10, 2)
   serviceCharge       Decimal       @db.Decimal(10, 2)
   totalAmount         Decimal       @db.Decimal(10, 2)
@@ -177,8 +214,10 @@ model Order {
   user     User        @relation(fields: [userId], references: [id], onDelete: Restrict)
   items    OrderItem[]
   payments Payment[]
+  refunds  Refund[]
 
   @@index([userId, createdAt])
+  @@index([collegeId, canteenId])
   @@index([orderStatus, createdAt])
   @@index([paymentStatus])
   @@index([createdAt])
@@ -201,20 +240,78 @@ model OrderItem {
 }
 
 model Payment {
-  id                String              @id @default(cuid())
-  orderId           String
-  provider          String              @default("RAZORPAY")
-  providerOrderId   String              @unique
-  providerPaymentId String?             @unique
-  amount            Decimal             @db.Decimal(10, 2)
-  status            PaymentRecordStatus @default(CREATED)
-  signatureVerified Boolean             @default(false)
-  rawPayload        Json?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  id                   String              @id @default(cuid())
+  orderId              String
+  userId               String?
+  collegeId            String              @default("bcet-durgapur")
+  canteenId            String              @default("default")
+  internalRef          String?             @unique
+  provider             String              @default("RAZORPAY")
+  providerOrderId      String              @unique
+  providerPaymentId    String?             @unique
+  paymentMethod        String?
+  amount               Decimal             @db.Decimal(10, 2)
+  currency             String              @default("INR")
+  status               PaymentRecordStatus @default(CREATED)
+  signatureVerified    Boolean             @default(false)
+  gatewaySignature     String?
+  transactionReference String?
+  failureCode          String?
+  failureDescription   String?
+  expiresAt            DateTime?
+  paidAt               DateTime?
+  rawPayload           Json?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  refunds Refund[]
 
+  @@index([orderId])
+  @@index([userId])
+  @@index([collegeId, canteenId])
+  @@index([status])
+  @@index([expiresAt])
+  @@index([createdAt])
+}
+
+model PaymentWebhookEvent {
+  id                String                  @id @default(cuid())
+  provider          String                  @default("RAZORPAY")
+  eventId           String                  @unique
+  eventType         String
+  payload           Json
+  signatureVerified Boolean                 @default(false)
+  processingStatus  WebhookProcessingStatus @default(RECEIVED)
+  processedAt       DateTime?
+  failureReason     String?
+  createdAt         DateTime                @default(now())
+
+  @@index([provider, eventType])
+  @@index([processingStatus])
+  @@index([createdAt])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  paymentId        String
+  orderId          String
+  providerRefundId String?      @unique
+  amount           Decimal      @db.Decimal(10, 2)
+  reason           String
+  status           RefundStatus @default(PENDING)
+  initiatedById    String?
+  initiatedAt      DateTime     @default(now())
+  processedAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  initiatedBy User?   @relation("RefundInitiator", fields: [initiatedById], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
   @@index([orderId])
   @@index([status])
   @@index([createdAt])
@@ -252,7 +349,7 @@ model AuditLog {
 
 model CanteenSettings {
   id                   String   @id @default("default")
-  canteenName          String   @default("CampusBite Main Canteen")
+  canteenName          String   @default("Bengal College Of Engineering And Technology, Durgapur")
   isOpen               Boolean  @default(true)
   openingTime          String   @default("08:00")
   closingTime          String   @default("21:00")

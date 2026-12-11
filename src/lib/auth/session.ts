@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -40,13 +40,26 @@ export async function verifyPassword(
   return bcrypt.compare(password, hash);
 }
 
+export async function isHttpsRequest(): Promise<boolean> {
+  const headerList = await headers();
+  const forwardedProto = headerList.get("x-forwarded-proto");
+  if (forwardedProto) {
+    return forwardedProto.split(",")[0]?.trim() === "https";
+  }
+  const host = headerList.get("host") ?? "";
+  if (host.startsWith("localhost") || host.startsWith("127.0.0.1")) {
+    return false;
+  }
+  return Boolean(process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://"));
+}
+
 export async function setSessionCookie(payload: SessionPayload): Promise<string> {
   const token = await createSessionToken(payload);
-  const cookieStore = await cookies();
+  const [cookieStore, secure] = await Promise.all([cookies(), isHttpsRequest()]);
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge: SESSION_DURATION_SECONDS,
   });

@@ -12,6 +12,12 @@ export const ORDER_STATUS_META: Record<
   OrderStatus,
   { label: string; description: string; color: string; badgeBg: string }
 > = {
+  PAYMENT_PENDING: {
+    label: "Payment Pending",
+    description: "Awaiting verified online UPI/card payment before kitchen routing",
+    color: "text-amber-700",
+    badgeBg: "bg-amber-50 text-amber-800 border-amber-200",
+  },
   PENDING: {
     label: "Pending",
     description: "Order received and awaiting canteen confirmation",
@@ -57,6 +63,7 @@ export const ORDER_STATUS_META: Record<
 };
 
 export const VALID_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  PAYMENT_PENDING: ["CONFIRMED", "CANCELLED", "REJECTED"],
   PENDING: ["CONFIRMED", "PREPARING", "CANCELLED", "REJECTED"],
   CONFIRMED: ["PREPARING", "READY_FOR_PICKUP", "CANCELLED", "REJECTED"],
   PREPARING: ["READY_FOR_PICKUP", "CANCELLED"],
@@ -68,7 +75,8 @@ export const VALID_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 
 /**
  * Validates whether a user with `role` can transition an order from `from` to `to`.
- * Students can only cancel their own PENDING orders.
+ * Students can only cancel their own PENDING or PAYMENT_PENDING orders.
+ * Kitchen staff cannot confirm unpaid PAYMENT_PENDING orders.
  */
 export function canTransitionOrderStatus(
   from: OrderStatus,
@@ -80,10 +88,13 @@ export function canTransitionOrderStatus(
   if (!allowedTargets.includes(to)) return false;
 
   if (role === "STUDENT") {
-    return from === "PENDING" && to === "CANCELLED";
+    return (
+      (from === "PENDING" || from === "PAYMENT_PENDING") && to === "CANCELLED"
+    );
   }
 
   if (role === "KITCHEN") {
+    if (from === "PAYMENT_PENDING") return false;
     return (
       to === "CONFIRMED" ||
       to === "PREPARING" ||

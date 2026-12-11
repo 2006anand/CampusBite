@@ -13,12 +13,37 @@ import {
   ShieldCheck,
   CheckCircle2,
   Loader2,
+  RotateCcw,
+  XCircle,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatCurrency } from "@/lib/utils/format";
 import { initiateRazorpayPayment } from "@/lib/payments/razorpay-client";
 import { Button } from "@/components/ui/Button";
 import { VegIndicator } from "@/components/ui/Badge";
+
+type PaymentOutcomeState =
+  | { kind: "none" }
+  | { kind: "processing"; orderNumber: string }
+  | {
+      kind: "success";
+      orderId: string;
+      orderNumber: string;
+      totalAmount: number;
+      providerPaymentId?: string;
+      transactionReference?: string | null;
+      paymentMethod?: string | null;
+      estimatedPrepMins: number;
+    }
+  | {
+      kind: "failed" | "cancelled";
+      orderId: string;
+      orderNumber: string;
+      totalAmount: number;
+      paymentId?: string;
+      message: string;
+      allowCashFallback: boolean;
+    };
 
 export function CheckoutClient() {
   const router = useRouter();
@@ -31,6 +56,9 @@ export function CheckoutClient() {
   const [submitting, setSubmitting] = useState(false);
   const [switchingToCash, setSwitchingToCash] = useState(false);
   const [redirectingToOrder, setRedirectingToOrder] = useState(false);
+  const [paymentOutcome, setPaymentOutcome] = useState<PaymentOutcomeState>({
+    kind: "none",
+  });
   const [pendingOrder, setPendingOrder] = useState<{
     id: string;
     orderNumber: string;
@@ -72,6 +100,234 @@ export function CheckoutClient() {
           <Loader2 className="w-4 h-4 animate-spin" />
           Redirecting you to live order tracking...
         </p>
+      </div>
+    );
+  }
+
+  if (paymentOutcome.kind === "processing") {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-[#FFF3BF] text-[#171717] mx-auto flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin" />
+        </div>
+        <h1 className="text-2xl font-extrabold text-[#171717]">
+          Processing UPI / Online Payment
+        </h1>
+        <p className="text-sm text-[#777777]">
+          Completing secure payment verification for order{" "}
+          <strong>{paymentOutcome.orderNumber}</strong>...
+        </p>
+      </div>
+    );
+  }
+
+  if (paymentOutcome.kind === "success") {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-14">
+        <div className="bg-white rounded-3xl border border-[#ECECE6] p-7 sm:p-8 space-y-6 shadow-xs">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-6 h-6 text-[#16A34A]" />
+            </div>
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-[#16A34A]">
+                Payment Verified & Order Confirmed
+              </span>
+              <h1 className="text-2xl font-extrabold text-[#171717] mt-0.5">
+                Order {paymentOutcome.orderNumber}
+              </h1>
+              <p className="text-sm text-[#555555] mt-1">
+                Bengal College Of Engineering And Technology, Durgapur • Sent to
+                Kitchen
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-[#FAFAF7] border border-[#ECECE6] p-4 space-y-2.5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-[#777777]">Amount Paid</span>
+              <span className="font-extrabold text-[#171717]">
+                {formatCurrency(paymentOutcome.totalAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#777777]">Payment Method</span>
+              <span className="font-semibold uppercase text-[#171717]">
+                {paymentOutcome.paymentMethod || "UPI / Online"}
+              </span>
+            </div>
+            {paymentOutcome.providerPaymentId && (
+              <div className="flex justify-between">
+                <span className="text-[#777777]">Payment ID</span>
+                <span className="font-mono text-xs font-semibold text-[#171717]">
+                  {paymentOutcome.providerPaymentId}
+                </span>
+              </div>
+            )}
+            {paymentOutcome.transactionReference && (
+              <div className="flex justify-between">
+                <span className="text-[#777777]">UPI Ref / UTR</span>
+                <span className="font-mono text-xs font-semibold text-[#171717]">
+                  {paymentOutcome.transactionReference}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-[#777777]">Estimated Prep Time</span>
+              <span className="font-semibold text-[#171717]">
+                ~{paymentOutcome.estimatedPrepMins} mins
+              </span>
+            </div>
+          </div>
+
+          <Link
+            href={`/student/dashboard?tab=orders&order=${paymentOutcome.orderId}`}
+            className="block"
+          >
+            <Button size="lg" className="w-full">
+              Track Order Live
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (paymentOutcome.kind === "failed" || paymentOutcome.kind === "cancelled") {
+    const handleRetryNow = async () => {
+      setSubmitting(true);
+      setPaymentOutcome({
+        kind: "processing",
+        orderNumber: paymentOutcome.orderNumber,
+      });
+      await initiateRazorpayPayment({
+        orderId: paymentOutcome.orderId,
+        orderNumber: paymentOutcome.orderNumber,
+        retryPaymentId: paymentOutcome.paymentId,
+        prefill: {
+          name: user?.name ?? "",
+          email: user?.email ?? "",
+          contact: user?.phone ?? "",
+        },
+        onComplete: (result) => {
+          setSubmitting(false);
+          if (result.status === "verified") {
+            showToast(
+              `Payment verified! Order ${paymentOutcome.orderNumber} confirmed.`,
+              "success"
+            );
+            setPaymentOutcome({
+              kind: "success",
+              orderId: paymentOutcome.orderId,
+              orderNumber: paymentOutcome.orderNumber,
+              totalAmount: paymentOutcome.totalAmount,
+              providerPaymentId: result.providerPaymentId,
+              transactionReference: result.transactionReference,
+              paymentMethod: result.paymentMethod,
+              estimatedPrepMins: 12,
+            });
+            return;
+          }
+          setPaymentOutcome({
+            kind: result.status === "dismissed" ? "cancelled" : "failed",
+            orderId: paymentOutcome.orderId,
+            orderNumber: paymentOutcome.orderNumber,
+            totalAmount: paymentOutcome.totalAmount,
+            paymentId: result.paymentId ?? paymentOutcome.paymentId,
+            message:
+              result.message ||
+              (result.status === "dismissed"
+                ? "Checkout window was closed before completing payment."
+                : "Payment could not be completed."),
+            allowCashFallback: paymentOutcome.allowCashFallback,
+          });
+        },
+      });
+    };
+
+    const handleSwitchCash = async () => {
+      setSwitchingToCash(true);
+      try {
+        const res = await fetch(
+          `/api/orders/${paymentOutcome.orderId}/switch-to-cash`,
+          { method: "PATCH" }
+        );
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          showToast(json.error || "Could not switch to Cash on Pickup", "error");
+          return;
+        }
+        showToast(
+          `Order ${paymentOutcome.orderNumber} switched to Cash on Pickup!`,
+          "success"
+        );
+        setRedirectingToOrder(true);
+        router.push(
+          `/student/dashboard?tab=orders&order=${paymentOutcome.orderId}`
+        );
+      } finally {
+        setSwitchingToCash(false);
+      }
+    };
+
+    return (
+      <div className="max-w-xl mx-auto px-4 py-14">
+        <div className="bg-white rounded-3xl border border-[#ECECE6] p-7 sm:p-8 space-y-6 shadow-xs">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+              <XCircle className="w-6 h-6 text-[#DC2626]" />
+            </div>
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-[#DC2626]">
+                {paymentOutcome.kind === "cancelled"
+                  ? "Payment Cancelled"
+                  : "Payment Failed"}
+              </span>
+              <h1 className="text-2xl font-extrabold text-[#171717] mt-0.5">
+                Order {paymentOutcome.orderNumber} Awaiting Payment
+              </h1>
+              <p className="text-sm text-[#555555] mt-1">
+                {paymentOutcome.message}
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#FAFAF7] border border-[#ECECE6] text-xs text-[#555555]">
+            Your order has not been sent to the kitchen yet, and no duplicate
+            order was created. You can safely retry UPI/Card payment below.
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Button
+              variant="primary"
+              size="lg"
+              className="flex-1"
+              loading={submitting}
+              onClick={() => void handleRetryNow()}
+            >
+              <RotateCcw className="w-4 h-4" />
+              Retry Payment
+            </Button>
+            {paymentOutcome.allowCashFallback && (
+              <Button
+                variant="secondary"
+                size="lg"
+                className="flex-1"
+                loading={switchingToCash}
+                onClick={() => void handleSwitchCash()}
+              >
+                <Banknote className="w-4 h-4" />
+                Pay Cash at Pickup
+              </Button>
+            )}
+          </div>
+          <Link
+            href={`/student/dashboard?tab=orders&order=${paymentOutcome.orderId}`}
+            className="block text-center text-sm font-semibold text-[#555555] hover:text-[#171717]"
+          >
+            View in My Orders →
+          </Link>
+        </div>
       </div>
     );
   }
@@ -180,6 +436,10 @@ export function CheckoutClient() {
   }
 
   const hasUnavailable = cart.items.some((i) => !i.foodItem.isAvailable);
+  const maxPrepTime = Math.max(
+    10,
+    ...cart.items.map((i) => i.foodItem.preparationTime || 10)
+  );
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,6 +497,10 @@ export function CheckoutClient() {
         totalAmount: createdOrder.totalAmount,
         allowCashFallback,
       });
+      setPaymentOutcome({
+        kind: "processing",
+        orderNumber: createdOrder.orderNumber,
+      });
       await refreshCart();
 
       await initiateRazorpayPayment({
@@ -248,34 +512,48 @@ export function CheckoutClient() {
           contact: user?.phone ?? "",
         },
         onComplete: (result) => {
+          setSubmitting(false);
           if (result.status === "not_configured") {
+            setPaymentOutcome({ kind: "none" });
             setRazorpaySetupWarning(
-              `Your order ${createdOrder.orderNumber} was saved in Pending Payment state, but Razorpay test credentials are not configured in this environment.`
+              `Your order ${createdOrder.orderNumber} was saved in Payment Pending state, but Razorpay test credentials are not configured in this environment.`
             );
-            setSubmitting(false);
             return;
           }
-          setRedirectingToOrder(true);
           if (result.status === "verified") {
             showToast(
               `Payment verified! Order ${createdOrder.orderNumber} confirmed.`,
               "success"
             );
-          } else if (result.status === "dismissed") {
-            showToast(
-              "Payment cancelled. You can retry payment from My Orders.",
-              "info"
-            );
-          } else {
-            showToast(
-              result.message || "Payment failed. Retry from My Orders.",
-              "error"
-            );
+            setPaymentOutcome({
+              kind: "success",
+              orderId: createdOrder.id,
+              orderNumber: createdOrder.orderNumber,
+              totalAmount: createdOrder.totalAmount,
+              providerPaymentId: result.providerPaymentId,
+              transactionReference: result.transactionReference,
+              paymentMethod: result.paymentMethod,
+              estimatedPrepMins: maxPrepTime,
+            });
+            return;
           }
-          router.push(`/student/dashboard?tab=orders&order=${createdOrder.id}`);
+          setPaymentOutcome({
+            kind: result.status === "dismissed" ? "cancelled" : "failed",
+            orderId: createdOrder.id,
+            orderNumber: createdOrder.orderNumber,
+            totalAmount: createdOrder.totalAmount,
+            paymentId: result.paymentId,
+            message:
+              result.message ||
+              (result.status === "dismissed"
+                ? "Checkout window was closed before payment completed."
+                : "Payment failed at gateway."),
+            allowCashFallback,
+          });
         },
       });
     } catch {
+      setPaymentOutcome({ kind: "none" });
       showToast("Unexpected error during checkout", "error");
       setSubmitting(false);
     }
@@ -395,17 +673,12 @@ export function CheckoutClient() {
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 font-bold text-sm text-[#171717]">
                     <CreditCard className="w-4 h-4" />
-                    <span>Pay Online (UPI, Cards, Net Banking via Razorpay)</span>
-                    {!cart.razorpayConfigured && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                        Test Keys Not Set
-                      </span>
-                    )}
+                    <span>
+                      Pay Online (UPI Intent, Dynamic QR, Cards via Razorpay)
+                    </span>
                   </div>
                   <p className="text-xs text-[#777777] mt-1">
-                    {cart.razorpayConfigured
-                      ? "Instant server-verified payment confirmation sent directly to kitchen."
-                      : "Razorpay credentials are not configured in .env yet. Use Cash on Pickup below or add test keys."}
+                    Supports GPay, PhonePe, Paytm UPI Intent &amp; QR with instant server verification.
                   </p>
                 </div>
               </label>
@@ -472,7 +745,7 @@ export function CheckoutClient() {
               <span>{formatCurrency(cart.subtotal)}</span>
             </div>
             <div className="flex justify-between text-[#777777]">
-              <span>Tax ({cart.taxRatePercent}%)</span>
+              <span>Taxes ({cart.taxRatePercent}%)</span>
               <span>{formatCurrency(cart.tax)}</span>
             </div>
             <div className="flex justify-between text-[#777777]">

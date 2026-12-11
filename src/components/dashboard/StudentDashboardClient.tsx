@@ -137,9 +137,13 @@ export function StudentDashboardClient({
   }, [refreshData]);
 
   const activeOrders = orders.filter((o) =>
-    ["PENDING", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP"].includes(
-      o.orderStatus
-    )
+    [
+      "PAYMENT_PENDING",
+      "PENDING",
+      "CONFIRMED",
+      "PREPARING",
+      "READY_FOR_PICKUP",
+    ].includes(o.orderStatus)
   );
   const pastOrders = orders.filter((o) =>
     ["COMPLETED", "CANCELLED", "REJECTED"].includes(o.orderStatus)
@@ -198,6 +202,11 @@ export function StudentDashboardClient({
       await initiateRazorpayPayment({
         orderId: order.id,
         orderNumber: order.orderNumber,
+        retryPaymentId:
+          order.latestPayment &&
+          ["FAILED", "CANCELLED", "EXPIRED"].includes(order.latestPayment.status)
+            ? order.latestPayment.id
+            : undefined,
         prefill: {
           name: initialUser.name,
           email: initialUser.email,
@@ -557,34 +566,68 @@ export function StudentDashboardClient({
                   </button>
                 </div>
                 <div className="space-y-3">
-                  {featuredFoods.slice(0, 3).map((food) => (
-                    <div
-                      key={food.id}
-                      className="p-3 rounded-2xl bg-[#FAFAF7] border border-[#ECECE6] flex items-center gap-3"
-                    >
-                      <img
-                        src={food.image}
-                        alt={food.name}
-                        className="w-14 h-14 rounded-xl object-cover shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-bold text-sm text-[#171717] truncate">
-                          {food.name}
-                        </p>
-                        <p className="text-xs font-semibold text-[#555555]">
-                          {formatCurrency(food.price)}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        disabled={!food.isAvailable}
-                        onClick={() => void addToCart(food.id, 1)}
+                  {featuredFoods.slice(0, 3).map((food) => {
+                    const inCart = cart?.items.find(
+                      (ci) => ci.foodItemId === food.id
+                    );
+                    return (
+                      <div
+                        key={food.id}
+                        className="p-3 rounded-2xl bg-[#FAFAF7] border border-[#ECECE6] flex items-center gap-3"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        Add
-                      </Button>
-                    </div>
-                  ))}
+                        <img
+                          src={food.image}
+                          alt={food.name}
+                          className="w-14 h-14 rounded-xl object-cover shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-bold text-sm text-[#171717] truncate">
+                            {food.name}
+                          </p>
+                          <p className="text-xs font-semibold text-[#555555]">
+                            {formatCurrency(food.price)}
+                          </p>
+                        </div>
+                        {food.isAvailable && inCart ? (
+                          <div className="inline-flex items-center justify-between h-9 min-w-[96px] px-1 rounded-xl bg-[#FFD43B] border border-[#f2c41e]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void updateCartQty(inCart.id, inCart.quantity - 1)
+                              }
+                              aria-label={`Decrease ${food.name} quantity`}
+                              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/10 cursor-pointer"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="px-1.5 text-xs font-extrabold text-[#171717] tabular-nums">
+                              {inCart.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={inCart.quantity >= 20}
+                              onClick={() =>
+                                void updateCartQty(inCart.id, inCart.quantity + 1)
+                              }
+                              aria-label={`Increase ${food.name} quantity`}
+                              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-black/10 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            disabled={!food.isAvailable}
+                            onClick={() => void addToCart(food.id, 1)}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -780,13 +823,21 @@ export function StudentDashboardClient({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                      <p className="font-extrabold text-base text-[#171717]">
-                        Total: {formatCurrency(order.totalAmount)}
-                      </p>
+                      <div>
+                        <p className="font-extrabold text-base text-[#171717]">
+                          Total: {formatCurrency(order.totalAmount)}
+                        </p>
+                        {order.latestPayment?.transactionReference && (
+                          <p className="text-[11px] font-mono text-[#777777]">
+                            UPI Ref: {order.latestPayment.transactionReference}
+                          </p>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-2.5">
                         {order.paymentMethod === "RAZORPAY" &&
                           order.paymentStatus !== "PAID" &&
-                          order.orderStatus === "PENDING" && (
+                          (order.orderStatus === "PENDING" ||
+                            order.orderStatus === "PAYMENT_PENDING") && (
                             <>
                               {cart?.razorpayConfigured !== false && (
                                 <Button
@@ -796,7 +847,7 @@ export function StudentDashboardClient({
                                   onClick={() => void handleRetryPayment(order)}
                                 >
                                   <CreditCard className="w-4 h-4" />
-                                  Complete Payment
+                                  {order.latestPayment ? "Retry UPI Payment" : "Complete Payment"}
                                 </Button>
                               )}
                               {cart?.allowCashPayment !== false && (
@@ -822,7 +873,8 @@ export function StudentDashboardClient({
                           <Receipt className="w-4 h-4" />
                           Receipt
                         </Button>
-                        {order.orderStatus === "PENDING" && (
+                        {(order.orderStatus === "PENDING" ||
+                          order.orderStatus === "PAYMENT_PENDING") && (
                           <Button
                             variant="danger"
                             size="sm"
