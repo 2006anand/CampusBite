@@ -67,12 +67,45 @@ async function seedIfEmpty() {
   }
 }
 
+function resolveDatabaseUrl() {
+  if (!process.env.DATABASE_URL) {
+    let fallback =
+      process.env.DATABASE_PRIVATE_URL ||
+      process.env.DATABASE_PUBLIC_URL ||
+      process.env.POSTGRES_URL;
+    if (!fallback && process.env.PGHOST && process.env.PGUSER && process.env.PGDATABASE) {
+      const user = encodeURIComponent(process.env.PGUSER);
+      const pass = process.env.PGPASSWORD
+        ? `:${encodeURIComponent(process.env.PGPASSWORD)}`
+        : "";
+      const pgPort = process.env.PGPORT || "5432";
+      fallback = `postgresql://${user}${pass}@${process.env.PGHOST}:${pgPort}/${process.env.PGDATABASE}`;
+    }
+    if (fallback) {
+      process.env.DATABASE_URL = fallback;
+      console.log(
+        "[CampusBite] DATABASE_URL not set; using fallback Postgres URL variable."
+      );
+    }
+  }
+
+  if (!process.env.DATABASE_URL) {
+    console.error(
+      "[CampusBite] ERROR: DATABASE_URL is missing in Railway Variables. Add a PostgreSQL service and link DATABASE_URL (e.g. ${{Postgres.DATABASE_URL}}) on this service, then redeploy."
+    );
+    process.exit(1);
+  }
+}
+
 function startNextServer() {
   const port = process.env.PORT || "3000";
+  const host = "0.0.0.0";
   const nextBin = binPath("next");
-  console.log(`[CampusBite] Starting Next.js server on port ${port}...`);
+  console.log(
+    `[CampusBite] Starting Next.js server on ${host}:${port} (AUTH_SECRET=${process.env.AUTH_SECRET ? "set" : "missing"})...`
+  );
 
-  const child = spawn(nextBin, ["start", "-p", port], {
+  const child = spawn(nextBin, ["start", "-H", host, "-p", port], {
     stdio: "inherit",
     cwd: rootDir,
     env: process.env,
@@ -97,6 +130,7 @@ function startNextServer() {
 }
 
 async function main() {
+  resolveDatabaseUrl();
   await runMigrationsWithRetry();
   await seedIfEmpty();
   startNextServer();
