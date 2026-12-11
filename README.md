@@ -102,7 +102,7 @@ npm run test:e2e
 ## Deployment (Railway or Vercel + Managed PostgreSQL)
 
 ### Option A: Deploy to Railway (Recommended All-in-One)
-`railway.json` + `scripts/railway-start.mjs` are pre-configured for Nixpacks builds (`npm run build`), automatic Prisma migrations (`prisma migrate deploy`), automatic one-time initial seeding on empty databases, and `/api/health` healthchecks.
+`railway.json` + `Dockerfile` + `scripts/railway-start.mjs` are pre-configured for Docker builds (`npm run build`), automatic Prisma migrations (`prisma migrate deploy`), automatic one-time initial seeding on empty databases, and `/api/health` healthchecks.
 
 1. Create a new project at https://railway.app/new → **Deploy from GitHub repo** → select `2006anand/CampusBite`.
 2. Click **+ New → Database → Add PostgreSQL** in the same Railway project.
