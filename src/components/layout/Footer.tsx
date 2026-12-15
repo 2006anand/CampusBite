@@ -72,8 +72,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/admin/dashboard" className="hover:text-[#FFD43B] transition">
-                  Canteen Admin
+                <Link href="/login?portal=admin" className="hover:text-[#FFD43B] transition">
+                  Canteen Admin Login
                 </Link>
               </li>
             </ul>

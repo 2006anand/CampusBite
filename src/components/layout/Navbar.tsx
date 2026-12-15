@@ -10,6 +10,7 @@ import {
   X,
   LayoutDashboard,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { Button } from "@/components/ui/Button";
@@ -106,6 +107,12 @@ export function Navbar() {
             </>
           ) : (
             <>
+              <Link href="/login?portal=admin">
+                <Button variant="ghost" size="sm" className="h-10">
+                  <ShieldCheck className="w-4 h-4" />
+                  Admin
+                </Button>
+              </Link>
               <Link href="/login">
                 <Button variant="ghost" size="sm" className="h-10">
                   Login
@@ -191,6 +198,16 @@ export function Navbar() {
                 >
                   <Button variant="outline" className="w-full">
                     Login
+                  </Button>
+                </Link>
+                <Link
+                  href="/login?portal=admin"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full"
+                >
+                  <Button variant="dark" className="w-full">
+                    <ShieldCheck className="w-4 h-4" />
+                    Admin Login
                   </Button>
                 </Link>
                 <Link
