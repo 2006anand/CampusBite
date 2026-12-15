@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   Clock,
   Minus,
   Plus,
@@ -18,7 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { VegIndicator } from "@/components/ui/Badge";
 
 export function FoodDetailClient({ item }: { item: FoodItemDTO }) {
-  const { addToCart, setCartDrawerOpen } = useApp();
+  const { cart, addToCart, setCartDrawerOpen } = useApp();
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
 
@@ -169,6 +170,14 @@ export function FoodDetailClient({ item }: { item: FoodItemDTO }) {
             Want custom spice level or extra chutney? Add special instructions at
             checkout.
           </p>
+          {(cart?.itemCount ?? 0) > 0 && (
+            <Link href="/checkout" className="inline-block">
+              <Button variant="dark" size="sm">
+                Proceed to Checkout ({cart?.itemCount} in cart)
+                <ArrowRight className="w-4 h-4" />
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
     </div>

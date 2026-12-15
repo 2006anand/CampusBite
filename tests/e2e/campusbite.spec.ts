@@ -160,7 +160,9 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await expect(page.getByText("Today's Revenue")).toBeVisible();
 
     await page.getByRole("button", { name: "Orders", exact: true }).click();
-    await expect(page.getByText(orderNumber).first()).toBeVisible();
+    await expect(
+      page.locator("tr", { hasText: orderNumber }).first()
+    ).toBeVisible();
     await page
       .getByRole("button", { name: `Delete order ${orderNumber}` })
       .click();
@@ -170,7 +172,12 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await page
       .getByRole("button", { name: "Menu Management", exact: true })
       .click();
-    await expect(page.getByText("Crispy Ghee Masala Dosa").first()).toBeVisible();
+    await page.getByRole("button", { name: "Next", exact: true }).last().click();
+    await page.getByRole("button", { name: "Back", exact: true }).last().click();
+    await page.getByPlaceholder("Search menu items...").fill("Crispy Ghee Masala Dosa");
+    await expect(
+      page.locator("tr", { hasText: "Crispy Ghee Masala Dosa" }).first()
+    ).toBeVisible();
     const dosaRow = page.locator("tr", { hasText: "Crispy Ghee Masala Dosa" }).first();
     await dosaRow.getByTitle("Click to edit price").click();
     await page.getByLabel("Edit price for Crispy Ghee Masala Dosa").fill("90");
@@ -184,13 +191,25 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await page.getByRole("button", { name: "Analytics", exact: true }).click();
     await expect(page.getByText("Weekly Revenue")).toBeVisible();
 
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    // Verify header Next -> Settings and Back -> Analytics navigation
+    await page.getByRole("button", { name: "Next", exact: true }).first().click();
     await expect(
       page.getByRole("button", { name: /Save Canteen Settings/i })
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Update Admin Password/i })
     ).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).first().click();
+    await expect(page.getByText("Weekly Revenue")).toBeVisible();
+
+    // Verify zero horizontal overflow across all key Admin tabs on desktop
+    for (const tab of ["Orders", "Menu Management", "Students", "Payments"]) {
+      await page.getByRole("button", { name: tab, exact: true }).click();
+      const adminOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(adminOverflow, `Horizontal overflow in Admin tab ${tab}`).toBe(false);
+    }
   });
 
   test("API security: unauthenticated and unauthorized access is blocked", async ({

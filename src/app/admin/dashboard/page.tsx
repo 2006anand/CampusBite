@@ -34,7 +34,7 @@ export default async function AdminDashboardPage() {
     settings,
   ] = await Promise.all([
     getAdminAnalytics(14),
-    listAllOrders({ limit: 50 }),
+    listAllOrders({ page: 1, limit: 10 }),
     listFoodItems({ includeUnavailable: true, limit: 100 }),
     listCategories(true),
     prisma.user.findMany({
@@ -117,6 +117,8 @@ export default async function AdminDashboardPage() {
     <AdminDashboardClient
       initialAnalytics={analytics}
       initialOrders={ordersData.orders}
+      initialOrdersTotal={ordersData.total}
+      initialOrdersTotalPages={ordersData.totalPages}
       initialFoods={foodsData.items}
       initialCategories={categories}
       initialStudents={students}

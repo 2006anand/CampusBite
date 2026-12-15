@@ -44,6 +44,7 @@ import { OrderStatusTracker } from "@/components/orders/OrderStatusTracker";
 import { OrderReceiptModal } from "@/components/orders/OrderReceiptModal";
 import { CustomQrBill } from "@/components/orders/CustomQrBill";
 import { MenuExplorer } from "@/components/food/MenuExplorer";
+import { PaginationControls } from "@/components/ui/PaginationControls";
 
 type StudentTab =
   | "overview"
@@ -53,6 +54,18 @@ type StudentTab =
   | "history"
   | "notifications"
   | "profile";
+
+const STUDENT_TAB_ORDER: StudentTab[] = [
+  "overview",
+  "menu",
+  "cart",
+  "orders",
+  "history",
+  "notifications",
+  "profile",
+];
+
+const HISTORY_PAGE_SIZE = 8;
 
 export function StudentDashboardClient({
   initialUser,
@@ -99,6 +112,7 @@ export function StudentDashboardClient({
   );
 
   const [orders, setOrders] = useState<OrderDTO[]>(initialOrders);
+  const [historyPage, setHistoryPage] = useState(1);
   const [notifications, setNotifications] =
     useState<NotificationDTO[]>(initialNotifications);
   const [receiptOrder, setReceiptOrder] = useState<OrderDTO | null>(null);
@@ -315,11 +329,12 @@ export function StudentDashboardClient({
   ];
 
   const displayName = user?.name ?? initialUser.name;
+  const studentTabIdx = STUDENT_TAB_ORDER.indexOf(activeTab);
 
   return (
     <div className="min-h-screen bg-[#FAFAF7] flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="lg:w-68 bg-white border-b lg:border-b-0 lg:border-r border-[#ECECE6] p-5 flex flex-col shrink-0 no-print">
+      <aside className="lg:w-56 bg-white border-b lg:border-b-0 lg:border-r border-[#ECECE6] p-4 lg:p-5 flex flex-col shrink-0 no-print">
         <Link href="/" className="flex items-center gap-2.5 mb-6 px-1">
           <div className="w-9 h-9 rounded-xl bg-[#FFD43B] flex items-center justify-center">
             <UtensilsCrossed className="w-5 h-5 text-[#171717]" />
@@ -389,9 +404,9 @@ export function StudentDashboardClient({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-5 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#171717]">
               {activeTab === "overview" && `Hey, ${displayName.split(" ")[0]} 👋`}
               {activeTab === "menu" && "Browse Campus Menu"}
@@ -405,15 +420,25 @@ export function StudentDashboardClient({
               Tap. Order. Eat. — Manage your meals and live pickups.
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
-            {activeTab !== "overview" && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {studentTabIdx > 0 && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setActiveTab("overview")}
+                onClick={() => setActiveTab(STUDENT_TAB_ORDER[studentTabIdx - 1])}
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back
+              </Button>
+            )}
+            {studentTabIdx < STUDENT_TAB_ORDER.length - 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab(STUDENT_TAB_ORDER[studentTabIdx + 1])}
+              >
+                Next
+                <ArrowRight className="w-4 h-4" />
               </Button>
             )}
             <Button
@@ -905,76 +930,97 @@ export function StudentDashboardClient({
         )}
 
         {/* ORDER HISTORY TAB */}
-        {activeTab === "history" && (
-          <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-hidden">
-            {pastOrders.length === 0 ? (
-              <div className="p-12 text-center text-sm text-[#777777]">
-                No completed or past orders yet.
-              </div>
-            ) : (
-              <div className="divide-y divide-[#F0F0E8]">
-                {pastOrders.map((order) => {
-                  const meta = ORDER_STATUS_META[order.orderStatus];
-                  return (
-                    <div
-                      key={order.id}
-                      className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono font-bold text-sm text-[#171717]">
-                            {order.orderNumber}
-                          </span>
-                          <StatusBadge
-                            label={meta.label}
-                            className={meta.badgeBg}
-                          />
-                        </div>
-                        <p className="text-sm text-[#242424]">
-                          {order.items
-                            .map((i) => `${i.quantity}× ${i.itemName}`)
-                            .join(", ")}
-                        </p>
-                        <p className="text-xs text-[#777777]">
-                          {formatDateTime(order.createdAt)} •{" "}
-                          {order.paymentMethod} ({order.paymentStatus})
-                        </p>
-                        {order.rejectionReason && (
-                          <p className="text-xs text-[#DC2626]">
-                            Reason: {order.rejectionReason}
-                          </p>
-                        )}
-                      </div>
+        {activeTab === "history" && (() => {
+          const totalHistoryPages = Math.max(
+            1,
+            Math.ceil(pastOrders.length / HISTORY_PAGE_SIZE)
+          );
+          const safeHistoryPage = Math.min(historyPage, totalHistoryPages);
+          const pagedPastOrders = pastOrders.slice(
+            (safeHistoryPage - 1) * HISTORY_PAGE_SIZE,
+            safeHistoryPage * HISTORY_PAGE_SIZE
+          );
 
-                      <div className="flex items-center gap-3">
-                        <span className="font-extrabold text-base text-[#171717]">
-                          {formatCurrency(order.totalAmount)}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setReceiptOrder(order)}
+          return (
+            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-hidden">
+              {pastOrders.length === 0 ? (
+                <div className="p-12 text-center text-sm text-[#777777]">
+                  No completed or past orders yet.
+                </div>
+              ) : (
+                <>
+                  <div className="divide-y divide-[#F0F0E8]">
+                    {pagedPastOrders.map((order) => {
+                      const meta = ORDER_STATUS_META[order.orderStatus];
+                      return (
+                        <div
+                          key={order.id}
+                          className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                         >
-                          <Receipt className="w-4 h-4" />
-                          Receipt
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          loading={reorderingId === order.id}
-                          onClick={() => void handleQuickReorder(order)}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          Reorder
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2.5">
+                              <span className="font-mono font-bold text-sm text-[#171717]">
+                                {order.orderNumber}
+                              </span>
+                              <StatusBadge
+                                label={meta.label}
+                                className={meta.badgeBg}
+                              />
+                            </div>
+                            <p className="text-sm text-[#242424]">
+                              {order.items
+                                .map((i) => `${i.quantity}× ${i.itemName}`)
+                                .join(", ")}
+                            </p>
+                            <p className="text-xs text-[#777777]">
+                              {formatDateTime(order.createdAt)} •{" "}
+                              {order.paymentMethod} ({order.paymentStatus})
+                            </p>
+                            {order.rejectionReason && (
+                              <p className="text-xs text-[#DC2626]">
+                                Reason: {order.rejectionReason}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                            <span className="font-extrabold text-base text-[#171717]">
+                              {formatCurrency(order.totalAmount)}
+                            </span>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setReceiptOrder(order)}
+                            >
+                              <Receipt className="w-4 h-4" />
+                              Receipt
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              loading={reorderingId === order.id}
+                              onClick={() => void handleQuickReorder(order)}
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Reorder
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <PaginationControls
+                    page={safeHistoryPage}
+                    totalPages={totalHistoryPages}
+                    totalItems={pastOrders.length}
+                    itemLabel="orders"
+                    onPageChange={setHistoryPage}
+                  />
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {/* NOTIFICATIONS TAB */}
         {activeTab === "notifications" && (

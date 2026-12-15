@@ -122,7 +122,14 @@ export function CheckoutClient() {
 
   if (paymentOutcome.kind === "success") {
     return (
-      <div className="max-w-xl mx-auto px-4 py-14">
+      <div className="max-w-xl mx-auto px-4 py-14 space-y-5">
+        <Link
+          href="/menu"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#555555] hover:text-[#171717]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Menu
+        </Link>
         <div className="bg-white rounded-3xl border border-[#ECECE6] p-7 sm:p-8 space-y-6 shadow-xs">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
@@ -270,7 +277,14 @@ export function CheckoutClient() {
     };
 
     return (
-      <div className="max-w-xl mx-auto px-4 py-14">
+      <div className="max-w-xl mx-auto px-4 py-14 space-y-5">
+        <Link
+          href="/menu"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#555555] hover:text-[#171717]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Menu
+        </Link>
         <div className="bg-white rounded-3xl border border-[#ECECE6] p-7 sm:p-8 space-y-6 shadow-xs">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
@@ -358,7 +372,14 @@ export function CheckoutClient() {
     };
 
     return (
-      <div className="max-w-4xl mx-auto px-4 py-10 sm:py-14">
+      <div className="max-w-4xl mx-auto px-4 py-10 sm:py-14 space-y-5">
+        <Link
+          href="/menu"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#555555] hover:text-[#171717]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Menu
+        </Link>
         <div className="bg-white rounded-3xl border border-[#ECECE6] p-6 sm:p-8 shadow-xs">
           <CustomQrBill
             order={pendingOrder.order}
@@ -384,9 +405,17 @@ export function CheckoutClient() {
         <p className="text-sm text-[#777777]">
           Add delicious meals from the campus menu before proceeding to checkout.
         </p>
-        <Link href="/menu" className="inline-block">
-          <Button size="lg">Browse Menu</Button>
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link href="/">
+            <Button variant="outline" size="lg">
+              <ArrowLeft className="w-4 h-4" />
+              Back to Home
+            </Button>
+          </Link>
+          <Link href="/menu">
+            <Button size="lg">Browse Menu</Button>
+          </Link>
+        </div>
       </div>
     );
   }

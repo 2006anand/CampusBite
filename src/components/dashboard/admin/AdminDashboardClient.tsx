@@ -23,6 +23,7 @@ import {
   RefreshCw,
   UtensilsCrossed,
   ArrowLeft,
+  ArrowRight,
   Check,
   X,
   KeyRound,
@@ -41,6 +42,7 @@ import { useApp } from "@/components/providers/AppProvider";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, VegIndicator } from "@/components/ui/Badge";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
+import { PaginationControls } from "@/components/ui/PaginationControls";
 import { AdminCharts } from "@/components/dashboard/admin/AdminCharts";
 
 type AdminTab =
@@ -52,6 +54,19 @@ type AdminTab =
   | "payments"
   | "analytics"
   | "settings";
+
+const ADMIN_TAB_ORDER: AdminTab[] = [
+  "overview",
+  "orders",
+  "menu",
+  "categories",
+  "students",
+  "payments",
+  "analytics",
+  "settings",
+];
+
+const TABLE_PAGE_SIZE = 10;
 
 export interface StudentRowDTO {
   id: string;
@@ -87,6 +102,8 @@ export interface PaymentRowDTO {
 export function AdminDashboardClient({
   initialAnalytics,
   initialOrders,
+  initialOrdersTotal,
+  initialOrdersTotalPages,
   initialFoods,
   initialCategories,
   initialStudents,
@@ -95,6 +112,8 @@ export function AdminDashboardClient({
 }: {
   initialAnalytics: AdminAnalyticsDTO;
   initialOrders: OrderDTO[];
+  initialOrdersTotal?: number;
+  initialOrdersTotalPages?: number;
   initialFoods: FoodItemDTO[];
   initialCategories: CategoryDTO[];
   initialStudents: StudentRowDTO[];
@@ -106,10 +125,20 @@ export function AdminDashboardClient({
   const [analytics, setAnalytics] = useState(initialAnalytics);
   const [analyticsDays, setAnalyticsDays] = useState(14);
   const [orders, setOrders] = useState(initialOrders);
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersTotal, setOrdersTotal] = useState(
+    initialOrdersTotal ?? initialOrders.length
+  );
+  const [ordersTotalPages, setOrdersTotalPages] = useState(
+    initialOrdersTotalPages ?? 1
+  );
   const [foods, setFoods] = useState(initialFoods);
+  const [menuPage, setMenuPage] = useState(1);
   const [categories, setCategories] = useState(initialCategories);
   const [students, setStudents] = useState(initialStudents);
+  const [studentsPage, setStudentsPage] = useState(1);
   const [payments, setPayments] = useState(initialPayments);
+  const [paymentsPage, setPaymentsPage] = useState(1);
   const [settings, setSettings] = useState(initialSettings);
 
   // Filters
@@ -194,17 +223,27 @@ export function AdminDashboardClient({
     if (json.success) setAnalytics(json.data);
   }, [analyticsDays]);
 
-  const refreshOrders = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (orderStatusFilter !== "ALL") params.set("status", orderStatusFilter);
-    if (orderSearch.trim()) params.set("search", orderSearch.trim());
-    if (orderDateFrom) params.set("dateFrom", orderDateFrom);
-    const res = await fetch(`/api/admin/orders?${params.toString()}`, {
-      cache: "no-store",
-    });
-    const json = await res.json();
-    if (json.success) setOrders(json.data.orders);
-  }, [orderStatusFilter, orderSearch, orderDateFrom]);
+  const refreshOrders = useCallback(
+    async (targetPage = ordersPage) => {
+      const params = new URLSearchParams();
+      params.set("page", String(targetPage));
+      params.set("limit", String(TABLE_PAGE_SIZE));
+      if (orderStatusFilter !== "ALL") params.set("status", orderStatusFilter);
+      if (orderSearch.trim()) params.set("search", orderSearch.trim());
+      if (orderDateFrom) params.set("dateFrom", orderDateFrom);
+      const res = await fetch(`/api/admin/orders?${params.toString()}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (json.success) {
+        setOrders(json.data.orders);
+        setOrdersPage(json.data.page ?? targetPage);
+        setOrdersTotal(json.data.total ?? json.data.orders.length);
+        setOrdersTotalPages(json.data.totalPages ?? 1);
+      }
+    },
+    [orderStatusFilter, orderSearch, orderDateFrom, ordersPage]
+  );
 
   const refreshFoodsAndCategories = useCallback(async () => {
     const [fRes, cRes] = await Promise.all([
@@ -599,17 +638,47 @@ export function AdminDashboardClient({
       f.name.toLowerCase().includes(menuSearch.toLowerCase()) ||
       (f.category?.name ?? "").toLowerCase().includes(menuSearch.toLowerCase())
   );
+  const menuTotalPages = Math.max(
+    1,
+    Math.ceil(filteredFoods.length / TABLE_PAGE_SIZE)
+  );
+  const safeMenuPage = Math.min(menuPage, menuTotalPages);
+  const paginatedFoods = filteredFoods.slice(
+    (safeMenuPage - 1) * TABLE_PAGE_SIZE,
+    safeMenuPage * TABLE_PAGE_SIZE
+  );
 
   const filteredStudents = students.filter(
     (s) =>
       s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
       s.email.toLowerCase().includes(studentSearch.toLowerCase())
   );
+  const studentsTotalPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / TABLE_PAGE_SIZE)
+  );
+  const safeStudentsPage = Math.min(studentsPage, studentsTotalPages);
+  const paginatedStudents = filteredStudents.slice(
+    (safeStudentsPage - 1) * TABLE_PAGE_SIZE,
+    safeStudentsPage * TABLE_PAGE_SIZE
+  );
+
+  const paymentsTotalPages = Math.max(
+    1,
+    Math.ceil(payments.length / TABLE_PAGE_SIZE)
+  );
+  const safePaymentsPage = Math.min(paymentsPage, paymentsTotalPages);
+  const paginatedPayments = payments.slice(
+    (safePaymentsPage - 1) * TABLE_PAGE_SIZE,
+    safePaymentsPage * TABLE_PAGE_SIZE
+  );
+
+  const activeTabIdx = ADMIN_TAB_ORDER.indexOf(activeTab);
 
   return (
     <div className="min-h-screen bg-[#FAFAF7] flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="lg:w-68 bg-[#171717] text-white p-5 flex flex-col shrink-0">
+      <aside className="lg:w-56 bg-[#171717] text-white p-4 lg:p-5 flex flex-col shrink-0">
         <Link href="/" className="flex items-center gap-2.5 mb-7 px-1">
           <div className="w-9 h-9 rounded-xl bg-[#FFD43B] flex items-center justify-center">
             <UtensilsCrossed className="w-5 h-5 text-[#171717]" />
@@ -686,28 +755,38 @@ export function AdminDashboardClient({
       </aside>
 
       {/* Main Panel */}
-      <main className="flex-1 p-5 sm:p-8 max-w-[1440px] w-full mx-auto space-y-6">
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#171717] capitalize">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#171717] capitalize truncate">
               {activeTab === "menu"
                 ? "Menu Management"
                 : `${activeTab} Dashboard`}
             </h1>
-            <p className="text-sm text-[#777777] mt-0.5">
+            <p className="text-sm text-[#777777] mt-0.5 truncate">
               {settings.canteenName} •{" "}
               {settings.isOpen ? "Accepting Orders" : "Closed"}
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
-            {activeTab !== "overview" && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeTabIdx > 0 && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setActiveTab("overview")}
+                onClick={() => setActiveTab(ADMIN_TAB_ORDER[activeTabIdx - 1])}
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back
+              </Button>
+            )}
+            {activeTabIdx < ADMIN_TAB_ORDER.length - 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab(ADMIN_TAB_ORDER[activeTabIdx + 1])}
+              >
+                Next
+                <ArrowRight className="w-4 h-4" />
               </Button>
             )}
             <Button
@@ -729,7 +808,7 @@ export function AdminDashboardClient({
         {/* OVERVIEW */}
         {activeTab === "overview" && (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
               {[
                 {
                   label: "Today's Revenue",
@@ -871,178 +950,334 @@ export function AdminDashboardClient({
                 onChange={(e) => setOrderDateFrom(e.target.value)}
                 className="h-10 px-3 rounded-xl border border-[#E5E5DC] text-sm"
               />
-              <Button size="sm" variant="dark" onClick={() => void refreshOrders()}>
+              <Button
+                size="sm"
+                variant="dark"
+                onClick={() => void refreshOrders(1)}
+              >
                 Apply Filters
               </Button>
             </div>
 
-            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
-                  <tr>
-                    <th className="text-left px-5 py-3.5">Order ID</th>
-                    <th className="text-left px-4 py-3.5">Student</th>
-                    <th className="text-left px-4 py-3.5">Items</th>
-                    <th className="text-left px-4 py-3.5">Amount</th>
-                    <th className="text-left px-4 py-3.5">Payment</th>
-                    <th className="text-left px-4 py-3.5">Status</th>
-                    <th className="text-left px-4 py-3.5">Date</th>
-                    <th className="text-right px-5 py-3.5">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F0F0E8]">
-                  {orders.map((order) => {
-                    const meta = ORDER_STATUS_META[order.orderStatus];
-                    return (
-                      <tr key={order.id} className="hover:bg-[#FAFAF7]/60">
-                        <td className="px-5 py-3.5 font-mono font-bold text-[#171717]">
-                          {order.orderNumber}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-[#171717]">
-                            {order.user?.name}
-                          </p>
-                          <p className="text-xs text-[#777777]">
-                            {order.user?.email}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 max-w-xs truncate text-xs text-[#555555]">
-                          {order.items
-                            .map((i) => `${i.quantity}× ${i.itemName}`)
-                            .join(", ")}
-                        </td>
-                        <td className="px-4 py-3.5 font-bold">
-                          {formatCurrency(order.totalAmount)}
-                        </td>
-                        <td className="px-4 py-3.5 text-xs">
-                          <span className="font-semibold">
-                            {order.paymentMethod}
-                          </span>
-                          <span className="block text-[#777777]">
-                            {order.paymentStatus}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <StatusBadge
-                            label={meta.label}
-                            className={meta.badgeBg}
-                          />
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-[#777777] whitespace-nowrap">
-                          {formatDateTime(order.createdAt)}
-                        </td>
-                        <td className="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setSelectedOrder(order)}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            View
-                          </Button>
-                          {(order.orderStatus === "PENDING" ||
-                            order.orderStatus === "PAYMENT_PENDING") && (
-                            <>
+            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-hidden">
+              {orders.length === 0 ? (
+                <div className="p-10 text-center text-sm text-[#777777]">
+                  No orders match the current filters.
+                </div>
+              ) : (
+                <>
+                  {/* Mobile stacked cards */}
+                  <div className="md:hidden divide-y divide-[#F0F0E8]">
+                    {orders.map((order) => {
+                      const meta = ORDER_STATUS_META[order.orderStatus];
+                      return (
+                        <div key={order.id} className="p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-mono font-bold text-sm text-[#171717]">
+                                {order.orderNumber}
+                              </p>
+                              <p className="text-xs text-[#777777]">
+                                {formatDateTime(order.createdAt)} • {order.pickupTime}
+                              </p>
+                            </div>
+                            <StatusBadge
+                              label={meta.label}
+                              className={meta.badgeBg}
+                            />
+                          </div>
+                          <div className="text-xs text-[#555555]">
+                            <p className="font-semibold text-[#171717]">
+                              {order.user?.name} ({order.user?.email})
+                            </p>
+                            <p className="mt-0.5">
+                              {order.items
+                                .map((i) => `${i.quantity}× ${i.itemName}`)
+                                .join(", ")}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-bold text-[#171717]">
+                              {formatCurrency(order.totalAmount)}
+                            </span>
+                            <span className="text-xs text-[#777777]">
+                              {order.paymentMethod} • {order.paymentStatus}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSelectedOrder(order)}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              View
+                            </Button>
+                            {(order.orderStatus === "PENDING" ||
+                              order.orderStatus === "PAYMENT_PENDING") && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={updatingOrder}
+                                  onClick={() =>
+                                    void handleOrderStatusChange(
+                                      order.id,
+                                      "CONFIRMED"
+                                    )
+                                  }
+                                >
+                                  Accept
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={updatingOrder}
+                                  onClick={() => setRejectTarget(order)}
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                            {order.orderStatus === "CONFIRMED" && (
                               <Button
                                 size="sm"
-                                variant="primary"
+                                variant="secondary"
                                 disabled={updatingOrder}
                                 onClick={() =>
                                   void handleOrderStatusChange(
                                     order.id,
-                                    "CONFIRMED"
+                                    "PREPARING"
                                   )
                                 }
                               >
-                                Accept
+                                Prepare
                               </Button>
+                            )}
+                            {order.orderStatus === "PREPARING" && (
                               <Button
                                 size="sm"
-                                variant="danger"
+                                variant="dark"
                                 disabled={updatingOrder}
-                                onClick={() => setRejectTarget(order)}
+                                onClick={() =>
+                                  void handleOrderStatusChange(
+                                    order.id,
+                                    "READY_FOR_PICKUP"
+                                  )
+                                }
                               >
-                                Reject
+                                Ready
                               </Button>
-                            </>
-                          )}
-                          {order.orderStatus === "CONFIRMED" && (
+                            )}
+                            {order.orderStatus === "READY_FOR_PICKUP" && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={updatingOrder}
+                                onClick={() =>
+                                  void handleOrderStatusChange(
+                                    order.id,
+                                    "COMPLETED"
+                                  )
+                                }
+                              >
+                                Complete
+                              </Button>
+                            )}
                             <Button
                               size="sm"
-                              variant="secondary"
+                              variant="danger"
                               disabled={updatingOrder}
-                              onClick={() =>
-                                void handleOrderStatusChange(
-                                  order.id,
-                                  "PREPARING"
-                                )
-                              }
+                              onClick={() => setDeleteOrderTarget(order)}
                             >
-                              Prepare
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
                             </Button>
-                          )}
-                          {order.orderStatus === "PREPARING" && (
-                            <Button
-                              size="sm"
-                              variant="dark"
-                              disabled={updatingOrder}
-                              onClick={() =>
-                                void handleOrderStatusChange(
-                                  order.id,
-                                  "READY_FOR_PICKUP"
-                                )
-                              }
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop aligned single-view table (no horizontal trackpad scroll) */}
+                  <div className="hidden md:block">
+                    <table className="w-full text-sm table-auto">
+                      <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
+                        <tr>
+                          <th className="text-left px-4 py-3.5">Order</th>
+                          <th className="text-left px-3 py-3.5">Student &amp; Items</th>
+                          <th className="text-left px-3 py-3.5">Total / Payment</th>
+                          <th className="text-left px-3 py-3.5">Status</th>
+                          <th className="text-right px-4 py-3.5">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F0F0E8]">
+                        {orders.map((order) => {
+                          const meta = ORDER_STATUS_META[order.orderStatus];
+                          return (
+                            <tr
+                              key={order.id}
+                              className="hover:bg-[#FAFAF7]/60 align-top"
                             >
-                              Ready
-                            </Button>
-                          )}
-                          {order.orderStatus === "READY_FOR_PICKUP" && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={updatingOrder}
-                              onClick={() =>
-                                void handleOrderStatusChange(
-                                  order.id,
-                                  "COMPLETED"
-                                )
-                              }
-                            >
-                              Complete
-                            </Button>
-                          )}
-                          {(order.orderStatus === "CONFIRMED" ||
-                            order.orderStatus === "PREPARING") && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={updatingOrder}
-                              onClick={() =>
-                                void handleOrderStatusChange(
-                                  order.id,
-                                  "CANCELLED"
-                                )
-                              }
-                            >
-                              Cancel
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={updatingOrder}
-                            aria-label={`Delete order ${order.orderNumber}`}
-                            onClick={() => setDeleteOrderTarget(order)}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Delete
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                              <td className="px-4 py-3">
+                                <p className="font-mono font-bold text-[#171717]">
+                                  {order.orderNumber}
+                                </p>
+                                <p className="text-[11px] text-[#777777] mt-0.5">
+                                  {formatDateTime(order.createdAt)}
+                                </p>
+                                <p className="text-[11px] font-medium text-[#555555]">
+                                  {order.pickupTime}
+                                </p>
+                              </td>
+                              <td className="px-3 py-3 max-w-[260px]">
+                                <p className="font-semibold text-[#171717] truncate">
+                                  {order.user?.name}
+                                </p>
+                                <p className="text-xs text-[#555555] line-clamp-2 mt-0.5">
+                                  {order.items
+                                    .map((i) => `${i.quantity}× ${i.itemName}`)
+                                    .join(", ")}
+                                </p>
+                              </td>
+                              <td className="px-3 py-3">
+                                <p className="font-bold text-[#171717]">
+                                  {formatCurrency(order.totalAmount)}
+                                </p>
+                                <p className="text-xs text-[#777777]">
+                                  {order.paymentMethod} • {order.paymentStatus}
+                                </p>
+                              </td>
+                              <td className="px-3 py-3">
+                                <StatusBadge
+                                  label={meta.label}
+                                  className={meta.badgeBg}
+                                />
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex flex-wrap justify-end gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setSelectedOrder(order)}
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    View
+                                  </Button>
+                                  {(order.orderStatus === "PENDING" ||
+                                    order.orderStatus === "PAYMENT_PENDING") && (
+                                    <>
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        disabled={updatingOrder}
+                                        onClick={() =>
+                                          void handleOrderStatusChange(
+                                            order.id,
+                                            "CONFIRMED"
+                                          )
+                                        }
+                                      >
+                                        Accept
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="danger"
+                                        disabled={updatingOrder}
+                                        onClick={() => setRejectTarget(order)}
+                                      >
+                                        Reject
+                                      </Button>
+                                    </>
+                                  )}
+                                  {order.orderStatus === "CONFIRMED" && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={updatingOrder}
+                                      onClick={() =>
+                                        void handleOrderStatusChange(
+                                          order.id,
+                                          "PREPARING"
+                                        )
+                                      }
+                                    >
+                                      Prepare
+                                    </Button>
+                                  )}
+                                  {order.orderStatus === "PREPARING" && (
+                                    <Button
+                                      size="sm"
+                                      variant="dark"
+                                      disabled={updatingOrder}
+                                      onClick={() =>
+                                        void handleOrderStatusChange(
+                                          order.id,
+                                          "READY_FOR_PICKUP"
+                                        )
+                                      }
+                                    >
+                                      Ready
+                                    </Button>
+                                  )}
+                                  {order.orderStatus === "READY_FOR_PICKUP" && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={updatingOrder}
+                                      onClick={() =>
+                                        void handleOrderStatusChange(
+                                          order.id,
+                                          "COMPLETED"
+                                        )
+                                      }
+                                    >
+                                      Complete
+                                    </Button>
+                                  )}
+                                  {(order.orderStatus === "CONFIRMED" ||
+                                    order.orderStatus === "PREPARING") && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={updatingOrder}
+                                      onClick={() =>
+                                        void handleOrderStatusChange(
+                                          order.id,
+                                          "CANCELLED"
+                                        )
+                                      }
+                                    >
+                                      Cancel
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={updatingOrder}
+                                    aria-label={`Delete order ${order.orderNumber}`}
+                                    onClick={() => setDeleteOrderTarget(order)}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Delete
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+              <PaginationControls
+                page={ordersPage}
+                totalPages={ordersTotalPages}
+                totalItems={ordersTotal}
+                itemLabel="orders"
+                onPageChange={(nextPage) => void refreshOrders(nextPage)}
+              />
             </div>
           </div>
         )}
@@ -1051,12 +1286,15 @@ export function AdminDashboardClient({
         {activeTab === "menu" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-md">
+              <div className="relative flex-1 min-w-48 max-w-md">
                 <Search className="w-4 h-4 text-[#777777] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"
                   value={menuSearch}
-                  onChange={(e) => setMenuSearch(e.target.value)}
+                  onChange={(e) => {
+                    setMenuSearch(e.target.value);
+                    setMenuPage(1);
+                  }}
                   placeholder="Search menu items..."
                   className="w-full h-10 pl-10 pr-3 rounded-xl bg-white border border-[#E5E5DC] text-sm"
                 />
@@ -1067,151 +1305,236 @@ export function AdminDashboardClient({
               </Button>
             </div>
 
-            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
-                  <tr>
-                    <th className="text-left px-5 py-3.5">Dish</th>
-                    <th className="text-left px-4 py-3.5">Category</th>
-                    <th className="text-left px-4 py-3.5">Price</th>
-                    <th className="text-left px-4 py-3.5">Available</th>
-                    <th className="text-left px-4 py-3.5">Featured</th>
-                    <th className="text-right px-5 py-3.5">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F0F0E8]">
-                  {filteredFoods.map((food) => (
-                    <tr key={food.id}>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={food.image}
-                            alt={food.name}
-                            className="w-12 h-12 rounded-xl object-cover bg-[#FAFAF7] shrink-0"
-                          />
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <VegIndicator isVeg={food.isVeg} />
-                              <span className="font-bold text-[#171717]">
-                                {food.name}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#777777]">
-                              {food.preparationTime} mins prep
-                            </p>
-                          </div>
+            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-hidden">
+              {/* Mobile dish cards */}
+              <div className="md:hidden divide-y divide-[#F0F0E8]">
+                {paginatedFoods.map((food) => (
+                  <div key={food.id} className="p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={food.image}
+                        alt={food.name}
+                        className="w-12 h-12 rounded-xl object-cover bg-[#FAFAF7] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <VegIndicator isVeg={food.isVeg} />
+                          <span className="font-bold text-[#171717] truncate">
+                            {food.name}
+                          </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-[#555555]">
-                        {food.category?.name}
-                      </td>
-                      <td className="px-4 py-3.5 font-bold">
-                        {editingPriceId === food.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              step="0.5"
-                              min="1"
-                              aria-label={`Edit price for ${food.name}`}
-                              value={editingPriceValue}
-                              onChange={(e) =>
-                                setEditingPriceValue(e.target.value)
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  void handleQuickSavePrice(food);
-                                } else if (e.key === "Escape") {
-                                  setEditingPriceId(null);
-                                }
-                              }}
-                              className="w-20 h-8 px-2 rounded-lg border border-[#E5E5DC] text-xs font-bold bg-white"
+                        <p className="text-xs text-[#777777]">
+                          {food.category?.name} • {food.preparationTime} mins
+                        </p>
+                      </div>
+                      <span className="font-bold text-sm text-[#171717]">
+                        {formatCurrency(food.price)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleToggleFoodField(food, "isAvailable")
+                        }
+                        className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                          food.isAvailable
+                            ? "bg-emerald-50 text-[#16A34A] border border-emerald-200"
+                            : "bg-red-50 text-[#DC2626] border border-red-200"
+                        }`}
+                      >
+                        {food.isAvailable ? "In Stock" : "Sold Out"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleToggleFoodField(food, "isFeatured")
+                        }
+                        className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                          food.isFeatured
+                            ? "bg-[#FFD43B] text-[#171717]"
+                            : "bg-[#FAFAF7] text-[#777777] border border-[#E5E5DC]"
+                        }`}
+                      >
+                        {food.isFeatured ? "Featured" : "Standard"}
+                      </button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditFood(food)}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => setDeleteFoodTarget(food)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop aligned table */}
+              <div className="hidden md:block">
+                <table className="w-full text-sm">
+                  <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
+                    <tr>
+                      <th className="text-left px-4 py-3.5">Dish</th>
+                      <th className="text-left px-3 py-3.5">Category</th>
+                      <th className="text-left px-3 py-3.5">Price</th>
+                      <th className="text-left px-3 py-3.5">Available</th>
+                      <th className="text-left px-3 py-3.5">Featured</th>
+                      <th className="text-right px-4 py-3.5">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0F0E8]">
+                    {paginatedFoods.map((food) => (
+                      <tr key={food.id}>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={food.image}
+                              alt={food.name}
+                              className="w-11 h-11 rounded-xl object-cover bg-[#FAFAF7] shrink-0"
                             />
-                            <button
-                              type="button"
-                              disabled={savingPrice}
-                              aria-label={`Save price for ${food.name}`}
-                              onClick={() => void handleQuickSavePrice(food)}
-                              className="p-1.5 rounded-lg bg-[#16A34A] text-white hover:opacity-90 cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Cancel price edit"
-                              onClick={() => setEditingPriceId(null)}
-                              className="p-1.5 rounded-lg border border-[#E5E5DC] text-[#555555] hover:bg-[#FAFAF7] cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <VegIndicator isVeg={food.isVeg} />
+                                <span className="font-bold text-[#171717] truncate">
+                                  {food.name}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#777777]">
+                                {food.preparationTime} mins prep
+                              </p>
+                            </div>
                           </div>
-                        ) : (
+                        </td>
+                        <td className="px-3 py-3 text-[#555555]">
+                          {food.category?.name}
+                        </td>
+                        <td className="px-3 py-3 font-bold">
+                          {editingPriceId === food.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="1"
+                                aria-label={`Edit price for ${food.name}`}
+                                value={editingPriceValue}
+                                onChange={(e) =>
+                                  setEditingPriceValue(e.target.value)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    void handleQuickSavePrice(food);
+                                  } else if (e.key === "Escape") {
+                                    setEditingPriceId(null);
+                                  }
+                                }}
+                                className="w-20 h-8 px-2 rounded-lg border border-[#E5E5DC] text-xs font-bold bg-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingPrice}
+                                aria-label={`Save price for ${food.name}`}
+                                onClick={() => void handleQuickSavePrice(food)}
+                                className="p-1.5 rounded-lg bg-[#16A34A] text-white hover:opacity-90 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Cancel price edit"
+                                onClick={() => setEditingPriceId(null)}
+                                className="p-1.5 rounded-lg border border-[#E5E5DC] text-[#555555] hover:bg-[#FAFAF7] cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Click to edit price"
+                              onClick={() => {
+                                setEditingPriceId(food.id);
+                                setEditingPriceValue(String(food.price));
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[#FFF3BF]/70 transition cursor-pointer"
+                            >
+                              <span>{formatCurrency(food.price)}</span>
+                              <Pencil className="w-3 h-3 text-[#777777]" />
+                            </button>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
                           <button
                             type="button"
-                            title="Click to edit price"
-                            onClick={() => {
-                              setEditingPriceId(food.id);
-                              setEditingPriceValue(String(food.price));
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[#FFF3BF]/70 transition cursor-pointer"
+                            onClick={() =>
+                              void handleToggleFoodField(food, "isAvailable")
+                            }
+                            className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                              food.isAvailable
+                                ? "bg-emerald-50 text-[#16A34A] border border-emerald-200"
+                                : "bg-red-50 text-[#DC2626] border border-red-200"
+                            }`}
                           >
-                            <span>{formatCurrency(food.price)}</span>
-                            <Pencil className="w-3 h-3 text-[#777777]" />
+                            {food.isAvailable ? "In Stock" : "Sold Out"}
                           </button>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleToggleFoodField(food, "isAvailable")
-                          }
-                          className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
-                            food.isAvailable
-                              ? "bg-emerald-50 text-[#16A34A] border border-emerald-200"
-                              : "bg-red-50 text-[#DC2626] border border-red-200"
-                          }`}
-                        >
-                          {food.isAvailable ? "In Stock" : "Sold Out"}
-                        </button>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleToggleFoodField(food, "isFeatured")
-                          }
-                          className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
-                            food.isFeatured
-                              ? "bg-[#FFD43B] text-[#171717]"
-                              : "bg-[#FAFAF7] text-[#777777] border border-[#E5E5DC]"
-                          }`}
-                        >
-                          {food.isFeatured ? "Featured" : "Standard"}
-                        </button>
-                      </td>
-                      <td className="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openEditFood(food)}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => setDeleteFoodTarget(food)}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        </td>
+                        <td className="px-3 py-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleToggleFoodField(food, "isFeatured")
+                            }
+                            className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer ${
+                              food.isFeatured
+                                ? "bg-[#FFD43B] text-[#171717]"
+                                : "bg-[#FAFAF7] text-[#777777] border border-[#E5E5DC]"
+                            }`}
+                          >
+                            {food.isFeatured ? "Featured" : "Standard"}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openEditFood(food)}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => setDeleteFoodTarget(food)}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationControls
+                page={safeMenuPage}
+                totalPages={menuTotalPages}
+                totalItems={filteredFoods.length}
+                itemLabel="dishes"
+                onPageChange={setMenuPage}
+              />
             </div>
           </div>
         )}
@@ -1306,96 +1629,129 @@ export function AdminDashboardClient({
               <input
                 type="search"
                 value={studentSearch}
-                onChange={(e) => setStudentSearch(e.target.value)}
+                onChange={(e) => {
+                  setStudentSearch(e.target.value);
+                  setStudentsPage(1);
+                }}
                 placeholder="Search student name or email..."
                 className="w-full h-10 pl-10 pr-3 rounded-xl bg-white border border-[#E5E5DC] text-sm"
               />
             </div>
 
-            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
-                  <tr>
-                    <th className="text-left px-5 py-3.5">Student</th>
-                    <th className="text-left px-4 py-3.5">Phone</th>
-                    <th className="text-left px-4 py-3.5">Orders</th>
-                    <th className="text-left px-4 py-3.5">Total Spent</th>
-                    <th className="text-left px-4 py-3.5">Status</th>
-                    <th className="text-right px-5 py-3.5">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F0F0E8]">
-                  {filteredStudents.map((s) => (
-                    <tr key={s.id}>
-                      <td className="px-5 py-3.5">
-                        <p className="font-bold text-[#171717]">{s.name}</p>
-                        <p className="text-xs text-[#777777]">{s.email}</p>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[#555555]">
-                        {s.phone || "—"}
-                      </td>
-                      <td className="px-4 py-3.5 font-semibold">
-                        {s.orderCount}
-                      </td>
-                      <td className="px-4 py-3.5 font-bold">
-                        {formatCurrency(s.totalSpent)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <StatusBadge
-                          label={s.isActive ? "Active" : "Suspended"}
-                          className={
-                            s.isActive
-                              ? "bg-emerald-50 text-[#16A34A] border-emerald-200"
-                              : "bg-red-50 text-[#DC2626] border-red-200"
-                          }
-                        />
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Button
-                          size="sm"
-                          variant={s.isActive ? "outline" : "primary"}
-                          onClick={() => void handleToggleStudent(s)}
-                        >
-                          {s.isActive ? "Suspend" : "Activate"}
-                        </Button>
-                      </td>
+            <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-hidden">
+              {/* Mobile student cards */}
+              <div className="md:hidden divide-y divide-[#F0F0E8]">
+                {paginatedStudents.map((s) => (
+                  <div key={s.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#171717] truncate">
+                          {s.name}
+                        </p>
+                        <p className="text-xs text-[#777777] truncate">
+                          {s.email}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        label={s.isActive ? "Active" : "Suspended"}
+                        className={
+                          s.isActive
+                            ? "bg-emerald-50 text-[#16A34A] border-emerald-200"
+                            : "bg-red-50 text-[#DC2626] border-red-200"
+                        }
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-[#555555]">
+                      <span>
+                        {s.orderCount} orders • {formatCurrency(s.totalSpent)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant={s.isActive ? "outline" : "primary"}
+                        onClick={() => void handleToggleStudent(s)}
+                      >
+                        {s.isActive ? "Suspend" : "Activate"}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block">
+                <table className="w-full text-sm">
+                  <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
+                    <tr>
+                      <th className="text-left px-4 py-3.5">Student</th>
+                      <th className="text-left px-3 py-3.5">Phone</th>
+                      <th className="text-left px-3 py-3.5">Orders</th>
+                      <th className="text-left px-3 py-3.5">Total Spent</th>
+                      <th className="text-left px-3 py-3.5">Status</th>
+                      <th className="text-right px-4 py-3.5">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0F0E8]">
+                    {paginatedStudents.map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-[#171717]">{s.name}</p>
+                          <p className="text-xs text-[#777777]">{s.email}</p>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-[#555555]">
+                          {s.phone || "—"}
+                        </td>
+                        <td className="px-3 py-3 font-semibold">
+                          {s.orderCount}
+                        </td>
+                        <td className="px-3 py-3 font-bold">
+                          {formatCurrency(s.totalSpent)}
+                        </td>
+                        <td className="px-3 py-3">
+                          <StatusBadge
+                            label={s.isActive ? "Active" : "Suspended"}
+                            className={
+                              s.isActive
+                                ? "bg-emerald-50 text-[#16A34A] border-emerald-200"
+                                : "bg-red-50 text-[#DC2626] border-red-200"
+                            }
+                          />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant={s.isActive ? "outline" : "primary"}
+                            onClick={() => void handleToggleStudent(s)}
+                          >
+                            {s.isActive ? "Suspend" : "Activate"}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationControls
+                page={safeStudentsPage}
+                totalPages={studentsTotalPages}
+                totalItems={filteredStudents.length}
+                itemLabel="students"
+                onPageChange={setStudentsPage}
+              />
             </div>
           </div>
         )}
 
         {/* PAYMENTS */}
         {activeTab === "payments" && (
-          <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
-                <tr>
-                  <th className="text-left px-5 py-3.5">Order #</th>
-                  <th className="text-left px-4 py-3.5">Student</th>
-                  <th className="text-left px-4 py-3.5">Gateway / Ref</th>
-                  <th className="text-left px-4 py-3.5">Method / UTR</th>
-                  <th className="text-left px-4 py-3.5">Amount</th>
-                  <th className="text-left px-4 py-3.5">Status</th>
-                  <th className="text-left px-4 py-3.5">Refunds</th>
-                  <th className="text-left px-4 py-3.5">Date</th>
-                  <th className="text-right px-5 py-3.5">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F0F0E8]">
-                {payments.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={9}
-                      className="text-center py-12 text-[#777777]"
-                    >
-                      No online payment transactions recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  payments.map((p) => {
+          <div className="bg-white rounded-3xl border border-[#ECECE6] overflow-hidden">
+            {payments.length === 0 ? (
+              <div className="text-center py-12 text-sm text-[#777777]">
+                No online payment transactions recorded yet.
+              </div>
+            ) : (
+              <>
+                {/* Mobile payment cards */}
+                <div className="md:hidden divide-y divide-[#F0F0E8]">
+                  {paginatedPayments.map((p) => {
                     const refundedTotal = (p.refunds ?? [])
                       .filter((r) => r.status !== "FAILED")
                       .reduce((sum, r) => sum + r.amount, 0);
@@ -1411,40 +1767,16 @@ export function AdminDashboardClient({
                       remainingRefundable > 0;
 
                     return (
-                      <tr key={p.id}>
-                        <td className="px-5 py-3.5 font-mono font-bold">
-                          {p.orderNumber}
-                          {p.internalRef && (
-                            <span className="block text-[10px] font-normal text-[#777777]">
-                              {p.internalRef}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold">{p.studentName}</p>
-                          <p className="text-xs text-[#777777]">
-                            {p.studentEmail}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5 font-mono text-xs">
-                          <span className="block">{p.providerOrderId}</span>
-                          <span className="text-[#777777]">
-                            {p.providerPaymentId || "—"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 text-xs">
-                          <span className="font-semibold uppercase">
-                            {p.paymentMethod || p.provider}
-                          </span>
-                          <span className="block font-mono text-[11px] text-[#777777]">
-                            {p.transactionReference ||
-                              (p.signatureVerified ? "HMAC Verified" : "—")}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 font-bold">
-                          {formatCurrency(p.amount)}
-                        </td>
-                        <td className="px-4 py-3.5">
+                      <div key={p.id} className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-mono font-bold text-sm text-[#171717]">
+                              {p.orderNumber}
+                            </p>
+                            <p className="text-xs text-[#777777]">
+                              {p.studentName} • {formatDateTime(p.createdAt)}
+                            </p>
+                          </div>
                           <StatusBadge
                             label={p.status}
                             className={
@@ -1458,21 +1790,21 @@ export function AdminDashboardClient({
                                 : "bg-amber-50 text-amber-800 border-amber-200"
                             }
                           />
-                        </td>
-                        <td className="px-4 py-3.5 text-xs">
-                          {refundedTotal > 0 ? (
-                            <span className="font-semibold text-blue-700">
-                              {formatCurrency(refundedTotal)} refunded
-                            </span>
-                          ) : (
-                            <span className="text-[#777777]">None</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-[#777777] whitespace-nowrap">
-                          {formatDateTime(p.createdAt)}
-                        </td>
-                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                          {canRefund ? (
+                        </div>
+                        <p className="font-mono text-[11px] text-[#555555] break-all">
+                          {p.providerOrderId}
+                          {p.providerPaymentId ? ` / ${p.providerPaymentId}` : ""}
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-sm text-[#171717]">
+                            {formatCurrency(p.amount)}
+                            {refundedTotal > 0 && (
+                              <span className="ml-2 text-xs font-semibold text-blue-700">
+                                ({formatCurrency(refundedTotal)} refunded)
+                              </span>
+                            )}
+                          </span>
+                          {canRefund && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -1484,16 +1816,133 @@ export function AdminDashboardClient({
                             >
                               Refund
                             </Button>
-                          ) : (
-                            <span className="text-xs text-[#999999]">—</span>
                           )}
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     );
-                  })
-                )}
-              </tbody>
-            </table>
+                  })}
+                </div>
+
+                {/* Desktop aligned table (5 compact columns, zero horizontal scroll) */}
+                <div className="hidden md:block">
+                  <table className="w-full text-sm">
+                    <thead className="bg-[#FAFAF7] text-xs uppercase text-[#777777] border-b border-[#ECECE6]">
+                      <tr>
+                        <th className="text-left px-4 py-3.5">Order / Ref</th>
+                        <th className="text-left px-3 py-3.5">Student</th>
+                        <th className="text-left px-3 py-3.5">Gateway / UTR</th>
+                        <th className="text-left px-3 py-3.5">Amount &amp; Status</th>
+                        <th className="text-right px-4 py-3.5">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0F0E8]">
+                      {paginatedPayments.map((p) => {
+                        const refundedTotal = (p.refunds ?? [])
+                          .filter((r) => r.status !== "FAILED")
+                          .reduce((sum, r) => sum + r.amount, 0);
+                        const remainingRefundable = Math.max(
+                          0,
+                          Math.round((p.amount - refundedTotal) * 100) / 100
+                        );
+                        const canRefund =
+                          ["PAID", "CAPTURED", "PARTIALLY_REFUNDED"].includes(
+                            p.status
+                          ) &&
+                          Boolean(p.providerPaymentId) &&
+                          remainingRefundable > 0;
+
+                        return (
+                          <tr key={p.id} className="align-top">
+                            <td className="px-4 py-3 font-mono">
+                              <span className="font-bold text-[#171717] block">
+                                {p.orderNumber}
+                              </span>
+                              {p.internalRef && (
+                                <span className="block text-[11px] text-[#777777]">
+                                  {p.internalRef}
+                                </span>
+                              )}
+                              <span className="block text-[11px] font-sans text-[#777777]">
+                                {formatDateTime(p.createdAt)}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 max-w-[180px]">
+                              <p className="font-semibold text-[#171717] truncate">
+                                {p.studentName}
+                              </p>
+                              <p className="text-xs text-[#777777] truncate">
+                                {p.studentEmail}
+                              </p>
+                            </td>
+                            <td className="px-3 py-3 font-mono text-xs max-w-[230px]">
+                              <span className="font-semibold font-sans uppercase block text-[#171717]">
+                                {p.paymentMethod || p.provider}
+                              </span>
+                              <span className="block break-all text-[11px] text-[#555555]">
+                                {p.providerOrderId}
+                              </span>
+                              <span className="block break-all text-[11px] text-[#777777]">
+                                {p.transactionReference ||
+                                  p.providerPaymentId ||
+                                  (p.signatureVerified ? "HMAC Verified" : "—")}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3">
+                              <p className="font-bold text-[#171717] mb-1">
+                                {formatCurrency(p.amount)}
+                              </p>
+                              <StatusBadge
+                                label={p.status}
+                                className={
+                                  p.status === "PAID" || p.status === "CAPTURED"
+                                    ? "bg-emerald-50 text-[#16A34A] border-emerald-200"
+                                    : p.status === "FAILED" ||
+                                      p.status === "EXPIRED"
+                                    ? "bg-red-50 text-[#DC2626] border-red-200"
+                                    : p.status === "REFUNDED" ||
+                                      p.status === "PARTIALLY_REFUNDED"
+                                    ? "bg-blue-50 text-blue-800 border-blue-200"
+                                    : "bg-amber-50 text-amber-800 border-amber-200"
+                                }
+                              />
+                              {refundedTotal > 0 && (
+                                <p className="text-[11px] font-semibold text-blue-700 mt-1">
+                                  {formatCurrency(refundedTotal)} refunded
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {canRefund ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setRefundTarget(p);
+                                    setRefundAmount(String(remainingRefundable));
+                                    setRefundReason("");
+                                  }}
+                                >
+                                  Refund
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-[#999999]">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            <PaginationControls
+              page={safePaymentsPage}
+              totalPages={paymentsTotalPages}
+              totalItems={payments.length}
+              itemLabel="payments"
+              onPageChange={setPaymentsPage}
+            />
           </div>
         )}
 

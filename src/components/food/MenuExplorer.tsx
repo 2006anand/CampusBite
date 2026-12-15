@@ -5,6 +5,9 @@ import { Search, SlidersHorizontal, Utensils } from "lucide-react";
 import type { CategoryDTO, FoodItemDTO } from "@/types";
 import { FoodCard } from "@/components/food/FoodCard";
 import { Skeleton } from "@/components/ui/Badge";
+import { PaginationControls } from "@/components/ui/PaginationControls";
+
+const MENU_PAGE_SIZE = 18;
 
 export function MenuExplorer({
   initialItems,
@@ -16,6 +19,7 @@ export function MenuExplorer({
   initialCategory?: string;
 }) {
   const [items, setItems] = useState<FoodItemDTO[]>(initialItems);
+  const [menuPage, setMenuPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(initialCategory);
@@ -41,6 +45,7 @@ export function MenuExplorer({
       const json = await res.json();
       if (json.success && json.data?.items) {
         setItems(json.data.items);
+        setMenuPage(1);
       }
     } finally {
       setLoading(false);
@@ -189,13 +194,38 @@ export function MenuExplorer({
             Reset Filters
           </button>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {items.map((item) => (
-            <FoodCard key={item.id} item={item} />
-          ))}
-        </div>
-      )}
+      ) : (() => {
+        const totalMenuPages = Math.max(
+          1,
+          Math.ceil(items.length / MENU_PAGE_SIZE)
+        );
+        const safeMenuPage = Math.min(menuPage, totalMenuPages);
+        const visibleItems = items.slice(
+          (safeMenuPage - 1) * MENU_PAGE_SIZE,
+          safeMenuPage * MENU_PAGE_SIZE
+        );
+
+        return (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {visibleItems.map((item) => (
+                <FoodCard key={item.id} item={item} />
+              ))}
+            </div>
+            {totalMenuPages > 1 && (
+              <div className="rounded-3xl border border-[#ECECE6] overflow-hidden bg-white">
+                <PaginationControls
+                  page={safeMenuPage}
+                  totalPages={totalMenuPages}
+                  totalItems={items.length}
+                  itemLabel="dishes"
+                  onPageChange={setMenuPage}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
