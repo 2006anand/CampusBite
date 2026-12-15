@@ -149,12 +149,13 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     // Logout kitchen
     await page.getByRole("button", { name: /Logout/i }).click();
 
-    // 9. Login as Admin and verify Dashboard, Analytics, Orders & Menu tabs
+    // 9. Login as Admin via the Admin Login option and verify Dashboard, Analytics, Orders & Menu tabs
     const adminPassword = process.env.SEED_ADMIN_PASSWORD || "Admin@123";
     await page.goto("/login");
-    await page.getByLabel("Email Address").fill("admin@campusbite.edu");
+    await page.getByRole("button", { name: /Admin Login/i }).click();
+    await expect(page.getByLabel("Email Address")).toHaveValue("admin@campusbite.edu");
     await page.getByLabel("Password").fill(adminPassword);
-    await page.getByRole("button", { name: /Sign In/i }).click();
+    await page.getByRole("button", { name: /Sign In as Admin/i }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard/);
     await expect(page.getByText("Today's Revenue")).toBeVisible();
 

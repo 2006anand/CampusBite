@@ -1,11 +1,20 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { UtensilsCrossed, Mail, Lock, ArrowRight, ArrowLeft, AlertCircle } from "lucide-react";
+import {
+  UtensilsCrossed,
+  Mail,
+  Lock,
+  ArrowRight,
+  ArrowLeft,
+  AlertCircle,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { loginSchema } from "@/lib/validations/schemas";
 import type { z } from "zod";
 import { useApp } from "@/components/providers/AppProvider";
@@ -17,6 +26,13 @@ function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { refreshUser, showToast, googleOAuthEnabled } = useApp();
+  const initialPortalIsAdmin =
+    searchParams.get("portal") === "admin" ||
+    Boolean(searchParams.get("redirect")?.startsWith("/admin")) ||
+    Boolean(searchParams.get("redirect")?.startsWith("/kitchen"));
+  const [loginMode, setLoginMode] = useState<"student" | "admin">(
+    initialPortalIsAdmin ? "admin" : "student"
+  );
   const [serverError, setServerError] = useState<string | null>(() => {
     const err = searchParams.get("error");
     if (err === "google_not_configured") {
@@ -29,10 +45,35 @@ function LoginFormContent() {
   const {
     register,
     handleSubmit,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: initialPortalIsAdmin ? "admin@campusbite.edu" : "",
+      password: "",
+    },
   });
+
+  useEffect(() => {
+    if (initialPortalIsAdmin) {
+      setValue("email", "admin@campusbite.edu");
+    }
+  }, [initialPortalIsAdmin, setValue]);
+
+  const handleModeChange = (mode: "student" | "admin") => {
+    setLoginMode(mode);
+    setServerError(null);
+    if (mode === "admin") {
+      setValue("email", "admin@campusbite.edu", { shouldValidate: true });
+      setValue("password", "");
+      setFocus("password");
+    } else {
+      setValue("email", "");
+      setValue("password", "");
+    }
+  };
 
   const onSubmit = async (data: LoginFormValues) => {
     setServerError(null);
@@ -88,12 +129,41 @@ function LoginFormContent() {
             Back to Home
           </Link>
 
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#FAFAF7] border border-[#ECECE6]">
+            <button
+              type="button"
+              onClick={() => handleModeChange("student")}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                loginMode === "student"
+                  ? "bg-white text-[#171717] shadow-xs border border-[#E5E5DC]"
+                  : "text-[#666666] hover:text-[#171717]"
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              Student Login
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange("admin")}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                loginMode === "admin"
+                  ? "bg-[#171717] text-[#FFD43B] shadow-xs"
+                  : "text-[#666666] hover:text-[#171717]"
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Admin Login
+            </button>
+          </div>
+
           <div className="text-center">
             <h1 className="text-2xl font-extrabold text-[#171717]">
-              Welcome back
+              {loginMode === "admin" ? "Admin Console Sign In" : "Welcome back"}
             </h1>
             <p className="text-sm text-[#777777] mt-1">
-              Sign in to order meals, track pickups, or manage the canteen
+              {loginMode === "admin"
+                ? "Sign in with the canteen Admin account to manage menu, prices, orders, and kitchen"
+                : "Sign in to order meals and track pickups"}
             </p>
           </div>
 
@@ -121,7 +191,11 @@ function LoginFormContent() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="student@campusbite.edu"
+                  placeholder={
+                    loginMode === "admin"
+                      ? "admin@campusbite.edu"
+                      : "student@campusbite.edu"
+                  }
                   {...register("email")}
                   className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#E5E5DC] text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD43B]"
                 />
@@ -172,12 +246,12 @@ function LoginFormContent() {
               size="lg"
               loading={isSubmitting}
             >
-              Sign In
+              {loginMode === "admin" ? "Sign In as Admin" : "Sign In"}
               <ArrowRight className="w-4 h-4" />
             </Button>
           </form>
 
-          {googleOAuthEnabled && (
+          {loginMode === "student" && googleOAuthEnabled && (
             <>
               <div className="relative flex items-center py-1">
                 <div className="flex-grow border-t border-[#ECECE6]" />
@@ -194,15 +268,25 @@ function LoginFormContent() {
             </>
           )}
 
-          <p className="text-center text-sm text-[#555555]">
-            New to CampusBite?{" "}
-            <Link
-              href="/register"
-              className="font-bold text-[#171717] hover:underline"
-            >
-              Create a student account
-            </Link>
-          </p>
+          {loginMode === "admin" ? (
+            <p className="text-center text-xs text-[#777777]">
+              Restricted to the single CampusBite Admin account ({" "}
+              <span className="font-mono font-semibold text-[#171717]">
+                admin@campusbite.edu
+              </span>
+              {" "}) for menu, order, and kitchen operations.
+            </p>
+          ) : (
+            <p className="text-center text-sm text-[#555555]">
+              New to CampusBite?{" "}
+              <Link
+                href="/register"
+                className="font-bold text-[#171717] hover:underline"
+              >
+                Create a student account
+              </Link>
+            </p>
+          )}
         </div>
       </div>
     </div>
