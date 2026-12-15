@@ -107,7 +107,7 @@ npm run test:e2e
 1. Create a new project at https://railway.app/new → **Deploy from GitHub repo** → select `2006anand/CampusBite`.
 2. Click **+ New → Database → Add MySQL** in the same Railway project.
 3. In your Next.js service **Variables**, add:
-   - `DATABASE_URL` → `${{MySQL.DATABASE_URL}}` (Railway variable reference)
+   - `DATABASE_URL` → `${{MySQL.MYSQL_URL}}` (Railway variable reference)
    - `AUTH_SECRET` → 32+ random characters (`openssl rand -base64 32`)
    - `NEXT_PUBLIC_APP_URL` → `https://<your-service>.up.railway.app`
    - Optional integrations: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.

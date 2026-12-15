@@ -93,7 +93,7 @@ function resolveDatabaseUrl() {
 
   if (!process.env.DATABASE_URL) {
     console.error(
-      "[CampusBite] ERROR: DATABASE_URL is missing in Railway Variables. Add a MySQL service and link DATABASE_URL (e.g. ${{MySQL.DATABASE_URL}}) on this service, then redeploy."
+      "[CampusBite] ERROR: DATABASE_URL is missing in Railway Variables. Add a MySQL service and link DATABASE_URL (e.g. ${{MySQL.MYSQL_URL}}) on this service, then redeploy."
     );
     process.exit(1);
   }

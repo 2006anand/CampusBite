@@ -73,7 +73,7 @@ export async function clearSessionCookie(): Promise<void> {
 
 /**
  * Reads the HTTP-only session cookie, verifies its JWT signature,
- * and loads the authoritative active user record from PostgreSQL.
+ * and loads the authoritative active user record from MySQL.
  */
 export async function getSessionUser(): Promise<AuthUser | null> {
   const cookieStore = await cookies();

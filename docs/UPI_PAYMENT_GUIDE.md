@@ -129,7 +129,7 @@ In **Razorpay Dashboard → Settings → Webhooks → Add New Webhook**:
 ## 7. Production Deployment Checklist
 
 - [ ] Switch `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, and `RAZORPAY_WEBHOOK_SECRET` to **Live Mode** keys in Vercel.
-- [ ] Run `npx prisma migrate deploy` against production Neon/Supabase PostgreSQL.
+- [ ] Run `npx prisma migrate deploy` against production Railway MySQL / PlanetScale / Aiven MySQL.
 - [ ] Verify `GET https://your-domain.vercel.app/api/health` returns `integrations.razorpay: true` and `database: "connected"`.
 - [ ] Register production webhook URL and verify a ₹1 live test order + full refund from Admin Dashboard.
 
