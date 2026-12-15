@@ -1,5 +1,9 @@
 # CampusBite — Tap. Order. Eat.
 
+# Canteen Automation System
+
+# Live Deploy -https://campusbiteproduction-c32a18d8.up.railway.app/
+
 A full-stack college canteen food ordering, kitchen display system (KDS), dual UPI/Razorpay checkout, and admin SaaS analytics platform built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **MySQL 8**, **Prisma 6**, **Tailwind CSS v4**, and **Recharts**.
 
 ---
