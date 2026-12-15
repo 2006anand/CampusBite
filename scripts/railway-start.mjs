@@ -70,28 +70,30 @@ async function seedIfEmpty() {
 function resolveDatabaseUrl() {
   if (!process.env.DATABASE_URL) {
     let fallback =
+      process.env.MYSQL_URL ||
+      process.env.MYSQL_PRIVATE_URL ||
+      process.env.MYSQL_PUBLIC_URL ||
       process.env.DATABASE_PRIVATE_URL ||
-      process.env.DATABASE_PUBLIC_URL ||
-      process.env.POSTGRES_URL;
-    if (!fallback && process.env.PGHOST && process.env.PGUSER && process.env.PGDATABASE) {
-      const user = encodeURIComponent(process.env.PGUSER);
-      const pass = process.env.PGPASSWORD
-        ? `:${encodeURIComponent(process.env.PGPASSWORD)}`
+      process.env.DATABASE_PUBLIC_URL;
+    if (!fallback && process.env.MYSQLHOST && process.env.MYSQLUSER && process.env.MYSQLDATABASE) {
+      const user = encodeURIComponent(process.env.MYSQLUSER);
+      const pass = process.env.MYSQLPASSWORD
+        ? `:${encodeURIComponent(process.env.MYSQLPASSWORD)}`
         : "";
-      const pgPort = process.env.PGPORT || "5432";
-      fallback = `postgresql://${user}${pass}@${process.env.PGHOST}:${pgPort}/${process.env.PGDATABASE}`;
+      const mysqlPort = process.env.MYSQLPORT || "3306";
+      fallback = `mysql://${user}${pass}@${process.env.MYSQLHOST}:${mysqlPort}/${process.env.MYSQLDATABASE}`;
     }
     if (fallback) {
       process.env.DATABASE_URL = fallback;
       console.log(
-        "[CampusBite] DATABASE_URL not set; using fallback Postgres URL variable."
+        "[CampusBite] DATABASE_URL not set; using fallback MySQL URL variable."
       );
     }
   }
 
   if (!process.env.DATABASE_URL) {
     console.error(
-      "[CampusBite] ERROR: DATABASE_URL is missing in Railway Variables. Add a PostgreSQL service and link DATABASE_URL (e.g. ${{Postgres.DATABASE_URL}}) on this service, then redeploy."
+      "[CampusBite] ERROR: DATABASE_URL is missing in Railway Variables. Add a MySQL service and link DATABASE_URL (e.g. ${{MySQL.DATABASE_URL}}) on this service, then redeploy."
     );
     process.exit(1);
   }

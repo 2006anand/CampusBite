@@ -1,5 +1,5 @@
 import { Prisma, type OrderStatus, type PaymentMethod, type PaymentStatus, type UserRole } from "@prisma/client";
-import { prisma } from "@/lib/db/prisma";
+import { prisma, runSerializableTransaction } from "@/lib/db/prisma";
 import {
   calculateOrderPricing,
   generateOrderNumber,
@@ -177,7 +177,7 @@ export async function createOrderFromCart(
     );
   }
 
-  const order = await prisma.$transaction(async (tx) => {
+  const order = await runSerializableTransaction(async (tx) => {
     const student = await tx.user.findUnique({
       where: { id: userId },
       select: { id: true, isActive: true, collegeId: true, campusId: true },
@@ -302,7 +302,7 @@ export async function createOrderFromCart(
     });
 
     return created;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  });
 
   return serializeOrder(order);
 }
@@ -371,9 +371,9 @@ export async function listAllOrders(filters?: {
   if (filters?.search && filters.search.trim()) {
     const q = filters.search.trim();
     where.OR = [
-      { orderNumber: { contains: q, mode: "insensitive" } },
-      { user: { name: { contains: q, mode: "insensitive" } } },
-      { user: { email: { contains: q, mode: "insensitive" } } },
+      { orderNumber: { contains: q } },
+      { user: { name: { contains: q } } },
+      { user: { email: { contains: q } } },
     ];
   }
   if (filters?.dateFrom || filters?.dateTo) {

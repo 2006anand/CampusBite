@@ -14,11 +14,12 @@ import {
 import {
   createFoodItem,
   deleteFoodItem,
+  listFoodItems,
   updateFoodItem,
 } from "@/services/food.service";
 import { getAdminAnalytics } from "@/services/analytics.service";
 
-describe("CampusBite Database Integration Tests", () => {
+describe("CampusBite MySQL Integration Tests", () => {
   let studentAId = "";
   let studentBId = "";
   let adminId = "";
@@ -27,6 +28,12 @@ describe("CampusBite Database Integration Tests", () => {
   let createdOrderId = "";
 
   beforeAll(async () => {
+    if (!process.env.DATABASE_URL?.startsWith("mysql://")) {
+      throw new Error(
+        "DATABASE_URL must be configured as a mysql:// connection string for integration tests"
+      );
+    }
+
     const admin = await prisma.user.findUnique({
       where: { email: "admin@campusbite.edu" },
     });
@@ -190,5 +197,14 @@ describe("CampusBite Database Integration Tests", () => {
     expect(analytics.summary.totalOrders).toBeGreaterThan(0);
     expect(analytics.summary.activeMenuItems).toBeGreaterThan(0);
     expect(analytics.revenueSeries.length).toBe(14);
+  });
+
+  it("performs case-insensitive search via MySQL collation", async () => {
+    const lower = await listFoodItems({ search: "dosa" });
+    const upper = await listFoodItems({ search: "DOSA" });
+    expect(lower.items.some((item) => item.name.includes("Dosa"))).toBe(true);
+    expect(upper.items.map((item) => item.id)).toEqual(
+      lower.items.map((item) => item.id)
+    );
   });
 });

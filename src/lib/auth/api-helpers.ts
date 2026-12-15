@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { AuthError } from "@/lib/auth/session";
+import { isRetryableTransactionError } from "@/lib/db/prisma";
 import { CartError } from "@/services/cart.service";
 import { OrderError } from "@/services/order.service";
 import { PaymentError } from "@/lib/payments/state-machine";
@@ -56,6 +57,9 @@ export function handleApiError(err: unknown) {
     if (err.code === "P2034") {
       return apiError("Concurrent operation conflict, please retry", 409);
     }
+  }
+  if (isRetryableTransactionError(err)) {
+    return apiError("Concurrent operation conflict, please retry", 409);
   }
   if (err instanceof Error) {
     logEvent("error", "API_UNHANDLED_ERROR", { message: err.message });

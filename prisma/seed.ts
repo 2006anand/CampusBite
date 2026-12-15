@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding CampusBite PostgreSQL database...");
+  console.log("Seeding CampusBite MySQL database...");
 
   const adminHash = await bcrypt.hash("Admin@123", 12);
   const kitchenHash = await bcrypt.hash("Kitchen@123", 12);

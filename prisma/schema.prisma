@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -76,7 +76,7 @@ model User {
   passwordHash String?
   role         UserRole @default(STUDENT)
   phone        String?
-  image        String?
+  image        String?  @db.Text
   collegeId    String   @default("bcet-durgapur")
   campusId     String   @default("main-campus")
   isActive     Boolean  @default(true)
@@ -125,8 +125,8 @@ model Category {
   id          String   @id @default(cuid())
   name        String   @unique
   slug        String   @unique
-  description String?
-  image       String?
+  description String?  @db.Text
+  image       String?  @db.Text
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
@@ -140,15 +140,15 @@ model Category {
 model FoodItem {
   id              String   @id @default(cuid())
   name            String
-  description     String
-  price           Decimal  @db.Decimal(10, 2)
-  image           String
+  description     String      @db.Text
+  price           Decimal     @db.Decimal(10, 2)
+  image           String      @db.Text
   categoryId      String
-  canteenId       String   @default("default")
-  isVeg           Boolean  @default(true)
-  allergens       String?
-  ingredients     String?
-  isAvailable     Boolean  @default(true)
+  canteenId       String      @default("default")
+  isVeg           Boolean     @default(true)
+  allergens       String?     @db.Text
+  ingredients     String?     @db.Text
+  isAvailable     Boolean     @default(true)
   isFeatured      Boolean  @default(false)
   preparationTime Int      @default(10)
   createdAt       DateTime @default(now())
@@ -205,9 +205,9 @@ model Order {
   paymentMethod       PaymentMethod
   paymentStatus       PaymentStatus @default(PENDING)
   orderStatus         OrderStatus   @default(PENDING)
-  rejectionReason     String?
+  rejectionReason     String?       @db.Text
   pickupTime          String
-  specialInstructions String?
+  specialInstructions String?       @db.Text
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
@@ -254,10 +254,10 @@ model Payment {
   currency             String              @default("INR")
   status               PaymentRecordStatus @default(CREATED)
   signatureVerified    Boolean             @default(false)
-  gatewaySignature     String?
+  gatewaySignature     String?             @db.Text
   transactionReference String?
   failureCode          String?
-  failureDescription   String?
+  failureDescription   String?             @db.Text
   expiresAt            DateTime?
   paidAt               DateTime?
   rawPayload           Json?
@@ -285,7 +285,7 @@ model PaymentWebhookEvent {
   signatureVerified Boolean                 @default(false)
   processingStatus  WebhookProcessingStatus @default(RECEIVED)
   processedAt       DateTime?
-  failureReason     String?
+  failureReason     String?                 @db.Text
   createdAt         DateTime                @default(now())
 
   @@index([provider, eventType])
@@ -299,7 +299,7 @@ model Refund {
   orderId          String
   providerRefundId String?      @unique
   amount           Decimal      @db.Decimal(10, 2)
-  reason           String
+  reason           String       @db.Text
   status           RefundStatus @default(PENDING)
   initiatedById    String?
   initiatedAt      DateTime     @default(now())
@@ -321,7 +321,7 @@ model Notification {
   id        String   @id @default(cuid())
   userId    String
   title     String
-  message   String
+  message   String   @db.Text
   type      String   @default("INFO")
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -357,7 +357,7 @@ model CanteenSettings {
   serviceChargeFlat    Decimal  @default(5.00) @db.Decimal(10, 2)
   allowCashPayment     Boolean  @default(true)
   pickupSlots          Json
-  announcementText     String?
+  announcementText     String?  @db.Text
   isAnnouncementActive Boolean  @default(false)
   updatedAt            DateTime @updatedAt
 }

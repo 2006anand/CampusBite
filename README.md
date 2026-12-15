@@ -1,6 +1,6 @@
 # CampusBite — Tap. Order. Eat.
 
-A production-ready college canteen food ordering, kitchen display, payment processing, and SaaS analytics platform built with **Next.js App Router**, **TypeScript**, **PostgreSQL**, **Prisma ORM**, **Razorpay**, **Tailwind CSS**, and **Recharts**.
+A production-ready college canteen food ordering, kitchen display, payment processing, and SaaS analytics platform built with **Next.js App Router**, **TypeScript**, **MySQL 8**, **Prisma ORM**, **Razorpay**, **Tailwind CSS**, and **Recharts**.
 
 ---
 
@@ -8,13 +8,13 @@ A production-ready college canteen food ordering, kitchen display, payment proce
 
 ### Public Website
 - **Home (`/`)**: Hero showcase, live canteen open/closed status & announcement banner, food categories, popular dishes, How It Works, Why Choose CampusBite, FAQ accordion, and responsive footer.
-- **Menu (`/menu`)**: Real-time PostgreSQL search, category filtering, Veg/Non-Veg filter, price cap filter, sorting, availability badges, and instant add-to-cart.
+- **Menu (`/menu`)**: Real-time MySQL search, category filtering, Veg/Non-Veg filter, price cap filter, sorting, availability badges, and instant add-to-cart.
 - **Food Details (`/menu/[id]`)**: Full dish view with ingredients, allergen warnings, preparation time, quantity selector, and add-to-cart.
 - **About (`/about`)**: Platform mission, canteen & student benefits.
 
 ### Role-Based Portals
 - **Student Dashboard (`/student/dashboard`) & Checkout (`/checkout`)**:
-  - Persistent PostgreSQL-backed cart synced across sessions.
+  - Persistent MySQL-backed cart synced across sessions.
   - Pickup time slot selection, special kitchen instructions, server-calculated tax & service fee.
   - Visual 7-state order progress tracker (`Pending`, `Confirmed`, `Preparing`, `Ready for Pickup`, `Completed`, `Cancelled`, `Rejected`).
   - Printable & downloadable order receipts, quick reorder, notifications, and profile management.
@@ -50,8 +50,8 @@ cp .env.example .env
 ```
 Update `DATABASE_URL` and `AUTH_SECRET` (generate with `openssl rand -base64 32`).
 
-### 3. Start PostgreSQL
-Use your local/cloud PostgreSQL (Neon, Supabase, or the included local `embedded-postgres` helper):
+### 3. Start MySQL 8
+Use your local/cloud MySQL 8 database (PlanetScale, Aiven, Railway MySQL, or the included local Docker Compose service via `docker-compose.yml`):
 ```bash
 npm run db:start
 ```
@@ -90,24 +90,24 @@ npm run build && npm run start
 # Type check & Lint
 npx tsc --noEmit && npm run lint
 
-# Unit & PostgreSQL Integration Tests (Vitest)
+# Unit & MySQL Integration Tests (Vitest)
 npm test
 
-# End-to-End Tests (Playwright - requires running app on port 3010)
+# End-to-End Tests (Playwright - starts production server on port 3010 after build)
 npm run test:e2e
 ```
 
 ---
 
-## Deployment (Railway or Vercel + Managed PostgreSQL)
+## Deployment (Railway or Vercel + Managed MySQL)
 
 ### Option A: Deploy to Railway (Recommended All-in-One)
 `railway.json` + `Dockerfile` + `scripts/railway-start.mjs` are pre-configured for Docker builds (`npm run build`), automatic Prisma migrations (`prisma migrate deploy`), automatic one-time initial seeding on empty databases, and `/api/health` healthchecks.
 
 1. Create a new project at https://railway.app/new → **Deploy from GitHub repo** → select `2006anand/CampusBite`.
-2. Click **+ New → Database → Add PostgreSQL** in the same Railway project.
+2. Click **+ New → Database → Add MySQL** in the same Railway project.
 3. In your Next.js service **Variables**, add:
-   - `DATABASE_URL` → `${{Postgres.DATABASE_URL}}` (Railway variable reference)
+   - `DATABASE_URL` → `${{MySQL.DATABASE_URL}}` (Railway variable reference)
    - `AUTH_SECRET` → 32+ random characters (`openssl rand -base64 32`)
    - `NEXT_PUBLIC_APP_URL` → `https://<your-service>.up.railway.app`
    - Optional integrations: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
@@ -115,15 +115,15 @@ npm run test:e2e
 5. Verify `GET https://<your-service>.up.railway.app/api/health` returns `{"status":"ok","database":"connected",...}`.
 6. Set your Razorpay Webhook URL to `https://<your-service>.up.railway.app/api/payments/webhook`.
 
-### Option B: Deploy to Vercel + Neon/Supabase
+### Option B: Deploy to Vercel + PlanetScale / Aiven MySQL
 
-1. Provision a PostgreSQL database on **Neon** or **Supabase** and copy the pooled connection string into `DATABASE_URL` (e.g., append `?sslmode=require` for Neon or `?pgbouncer=true` for Supabase pooler).
+1. Provision a MySQL 8 database on **PlanetScale**, **Aiven**, or **Railway MySQL** and copy the TLS connection string into `DATABASE_URL` (e.g., append `?sslaccept=strict` for PlanetScale or your provider's required SSL parameters).
 2. Push this repository to GitHub (or deploy via Vercel CLI) and import it into **Vercel**.
 3. Add all required environment variables from `.env.example` in **Vercel → Settings → Environment Variables** (`DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, plus optional Razorpay, Google OAuth, and Cloudinary keys — note Cloudinary is required for admin image uploads on Vercel's read-only serverless filesystem).
 4. Run migrations & seed against your production database:
    ```bash
-   DATABASE_URL="your-prod-postgres-url" npx prisma migrate deploy
-   DATABASE_URL="your-prod-postgres-url" npm run db:seed
+   DATABASE_URL="your-prod-mysql-url" npx prisma migrate deploy
+   DATABASE_URL="your-prod-mysql-url" npm run db:seed
    ```
-5. Verify your live deployment via `GET https://your-domain.vercel.app/api/health` (confirms PostgreSQL connectivity and integration status).
+5. Verify your live deployment via `GET https://your-domain.vercel.app/api/health` (confirms MySQL connectivity and integration status).
 6. Configure your Razorpay webhook URL to `https://your-domain.vercel.app/api/webhooks/razorpay` for `payment.captured`, `order.paid`, and `payment.failed` events.

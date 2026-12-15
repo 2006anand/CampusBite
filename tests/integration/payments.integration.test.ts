@@ -99,6 +99,12 @@ describe("UPI Payment System Integration Tests", () => {
   const createdWebhookIds: string[] = [];
 
   beforeAll(async () => {
+    if (!process.env.DATABASE_URL?.startsWith("mysql://")) {
+      throw new Error(
+        "DATABASE_URL must be configured as a mysql:// connection string for payment integration tests"
+      );
+    }
+
     const admin = await prisma.user.findUnique({
       where: { email: "admin@campusbite.edu" },
     });

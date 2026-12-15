@@ -92,9 +92,9 @@ export async function listFoodItems(filters: FoodQueryFilters = {}): Promise<{
   if (filters.search && filters.search.trim()) {
     const q = filters.search.trim();
     where.OR = [
-      { name: { contains: q, mode: "insensitive" } },
-      { description: { contains: q, mode: "insensitive" } },
-      { ingredients: { contains: q, mode: "insensitive" } },
+      { name: { contains: q } },
+      { description: { contains: q } },
+      { ingredients: { contains: q } },
     ];
   }
 

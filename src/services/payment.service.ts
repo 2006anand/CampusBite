@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Prisma, type PaymentRecordStatus, type UserRole } from "@prisma/client";
-import { prisma } from "@/lib/db/prisma";
+import { prisma, runSerializableTransaction } from "@/lib/db/prisma";
 import { roundMoney } from "@/lib/utils/format";
 import { logEvent } from "@/lib/utils/logger";
 import type { PaymentGatewayProvider } from "@/lib/payments/gateway";
@@ -403,78 +403,98 @@ export async function verifyGatewayPayment(
   assertPaymentTransition(payment.status, "PAID");
   const paidAt = new Date();
 
-  await prisma.$transaction(
-    async (tx) => {
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: {
+  const txResult = await runSerializableTransaction(async (tx) => {
+    const latestPayment = await tx.payment.findUnique({
+      where: { id: payment.id },
+    });
+    if (
+      latestPayment &&
+      isSuccessfulPaymentStatus(latestPayment.status) &&
+      latestPayment.signatureVerified
+    ) {
+      return {
+        alreadyProcessed: true,
+        paymentMethod: latestPayment.paymentMethod,
+        transactionReference: latestPayment.transactionReference,
+        paidAt: latestPayment.paidAt ?? paidAt,
+      };
+    }
+
+    await tx.payment.update({
+      where: { id: payment.id },
+      data: {
+        providerPaymentId: input.razorpayPaymentId,
+        gatewaySignature: input.razorpaySignature,
+        paymentMethod,
+        transactionReference,
+        status: "PAID",
+        signatureVerified: true,
+        paidAt,
+      },
+    });
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: {
+        paymentStatus: "PAID",
+        orderStatus:
+          order.orderStatus === "PAYMENT_PENDING" ||
+          order.orderStatus === "PENDING"
+            ? "CONFIRMED"
+            : order.orderStatus,
+      },
+    });
+
+    await tx.notification.create({
+      data: {
+        userId: order.userId,
+        title: `Payment confirmed for ${order.orderNumber}`,
+        message: `₹${Number(order.totalAmount).toFixed(2)} verified${
+          transactionReference ? ` (Ref: ${transactionReference})` : ""
+        }. Your order is confirmed for kitchen prep!`,
+        type: "PAYMENT_SUCCESS",
+      },
+    });
+
+    await notifyKitchenAndAdmins(
+      tx,
+      `New paid order ${order.orderNumber}`,
+      `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} — Pickup: ${order.pickupTime}`,
+      "NEW_PAID_ORDER"
+    );
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: "PAYMENT_VERIFIED",
+        entityType: "Order",
+        entityId: order.id,
+        metadata: {
+          paymentId: payment.id,
+          providerOrderId: input.razorpayOrderId,
           providerPaymentId: input.razorpayPaymentId,
-          gatewaySignature: input.razorpaySignature,
           paymentMethod,
           transactionReference,
-          status: "PAID",
-          signatureVerified: true,
-          paidAt,
         },
-      });
+      },
+    });
 
-      await tx.order.update({
-        where: { id: order.id },
-        data: {
-          paymentStatus: "PAID",
-          orderStatus:
-            order.orderStatus === "PAYMENT_PENDING" ||
-            order.orderStatus === "PENDING"
-              ? "CONFIRMED"
-              : order.orderStatus,
-        },
-      });
-
-      await tx.notification.create({
-        data: {
-          userId: order.userId,
-          title: `Payment confirmed for ${order.orderNumber}`,
-          message: `₹${Number(order.totalAmount).toFixed(2)} verified${
-            transactionReference ? ` (Ref: ${transactionReference})` : ""
-          }. Your order is confirmed for kitchen prep!`,
-          type: "PAYMENT_SUCCESS",
-        },
-      });
-
-      await notifyKitchenAndAdmins(
-        tx,
-        `New paid order ${order.orderNumber}`,
-        `${order.items.map((i) => `${i.quantity}× ${i.itemName}`).join(", ")} — Pickup: ${order.pickupTime}`,
-        "NEW_PAID_ORDER"
-      );
-
-      await tx.auditLog.create({
-        data: {
-          actorId: actor.id,
-          action: "PAYMENT_VERIFIED",
-          entityType: "Order",
-          entityId: order.id,
-          metadata: {
-            paymentId: payment.id,
-            providerOrderId: input.razorpayOrderId,
-            providerPaymentId: input.razorpayPaymentId,
-            paymentMethod,
-            transactionReference,
-          },
-        },
-      });
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-  );
+    return {
+      alreadyProcessed: false,
+      paymentMethod,
+      transactionReference,
+      paidAt,
+    };
+  });
 
   return {
     verified: true,
-    alreadyProcessed: false,
+    alreadyProcessed: txResult.alreadyProcessed,
     paymentId: payment.id,
     providerPaymentId: input.razorpayPaymentId,
-    transactionReference,
-    paymentMethod,
-    paidAt: paidAt.toISOString(),
+    transactionReference: txResult.transactionReference,
+    paymentMethod: txResult.paymentMethod,
+    paidAt: txResult.paidAt.toISOString(),
     orderId: order.id,
     orderNumber: order.orderNumber,
   };
@@ -1024,7 +1044,7 @@ export async function initiateRefundForPayment(
 
   assertPaymentTransition(payment.status, nextPaymentStatus);
 
-  const { createdRefund, updatedPayment } = await prisma.$transaction(
+  const { createdRefund, updatedPayment } = await runSerializableTransaction(
     async (tx) => {
       const createdRefund = await tx.refund.create({
         data: {
@@ -1092,8 +1112,7 @@ export async function initiateRefundForPayment(
       });
 
       return { createdRefund, updatedPayment };
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    }
   );
 
   return {
