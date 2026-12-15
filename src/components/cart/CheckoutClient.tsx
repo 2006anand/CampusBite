@@ -13,14 +13,17 @@ import {
   ShieldCheck,
   CheckCircle2,
   Loader2,
+  QrCode,
   RotateCcw,
   XCircle,
 } from "lucide-react";
+import type { OrderDTO } from "@/types";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatCurrency } from "@/lib/utils/format";
 import { initiateRazorpayPayment } from "@/lib/payments/razorpay-client";
 import { Button } from "@/components/ui/Button";
 import { VegIndicator } from "@/components/ui/Badge";
+import { CustomQrBill } from "@/components/orders/CustomQrBill";
 
 type PaymentOutcomeState =
   | { kind: "none" }
@@ -60,14 +63,10 @@ export function CheckoutClient() {
     kind: "none",
   });
   const [pendingOrder, setPendingOrder] = useState<{
-    id: string;
-    orderNumber: string;
-    totalAmount: number;
+    order: OrderDTO;
     allowCashFallback: boolean;
   } | null>(null);
-  const [razorpaySetupWarning, setRazorpaySetupWarning] = useState<string | null>(
-    null
-  );
+  const [showCustomQrBill, setShowCustomQrBill] = useState(false);
 
   const pickupTime = selectedPickupTime || cart?.pickupSlots?.[0] || "";
   const defaultMethod: "RAZORPAY" | "CASH" =
@@ -332,12 +331,12 @@ export function CheckoutClient() {
     );
   }
 
-  if (pendingOrder && razorpaySetupWarning) {
+  if (pendingOrder && showCustomQrBill) {
     const handleSwitchToCash = async () => {
       setSwitchingToCash(true);
       try {
         const res = await fetch(
-          `/api/orders/${pendingOrder.id}/switch-to-cash`,
+          `/api/orders/${pendingOrder.order.id}/switch-to-cash`,
           { method: "PATCH" }
         );
         const json = await res.json();
@@ -346,12 +345,12 @@ export function CheckoutClient() {
           return;
         }
         showToast(
-          `Order ${pendingOrder.orderNumber} switched to Cash on Pickup!`,
+          `Order ${pendingOrder.order.orderNumber} switched to Cash on Pickup!`,
           "success"
         );
         setRedirectingToOrder(true);
         router.push(
-          `/student/dashboard?tab=orders&order=${pendingOrder.id}`
+          `/student/dashboard?tab=orders&order=${pendingOrder.order.id}`
         );
       } finally {
         setSwitchingToCash(false);
@@ -359,58 +358,15 @@ export function CheckoutClient() {
     };
 
     return (
-      <div className="max-w-2xl mx-auto px-4 py-14 space-y-6">
-        <div className="bg-white rounded-3xl border border-[#ECECE6] p-7 sm:p-8 space-y-5 shadow-xs">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5 text-amber-700" />
-            </div>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#777777]">
-                Order {pendingOrder.orderNumber} Saved
-              </span>
-              <h1 className="text-2xl font-extrabold text-[#171717] mt-0.5">
-                Online Payment Setup Required
-              </h1>
-              <p className="text-sm text-[#555555] mt-1">
-                Total payable:{" "}
-                <strong className="text-[#171717]">
-                  {formatCurrency(pendingOrder.totalAmount)}
-                </strong>
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-sm text-amber-900 space-y-2">
-            <p>{razorpaySetupWarning}</p>
-            <p className="text-xs font-mono text-amber-800">
-              Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and
-              NEXT_PUBLIC_RAZORPAY_KEY_ID in .env to enable Razorpay Checkout.
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            {pendingOrder.allowCashFallback && (
-              <Button
-                variant="primary"
-                size="lg"
-                className="flex-1"
-                loading={switchingToCash}
-                onClick={() => void handleSwitchToCash()}
-              >
-                <Banknote className="w-4 h-4" />
-                Switch to Cash on Pickup
-              </Button>
-            )}
-            <Link
-              href={`/student/dashboard?tab=orders&order=${pendingOrder.id}`}
-              className="flex-1"
-            >
-              <Button variant="dark" size="lg" className="w-full">
-                View Order in My Orders
-              </Button>
-            </Link>
-          </div>
+      <div className="max-w-4xl mx-auto px-4 py-10 sm:py-14">
+        <div className="bg-white rounded-3xl border border-[#ECECE6] p-6 sm:p-8 shadow-xs">
+          <CustomQrBill
+            order={pendingOrder.order}
+            allowCashFallback={pendingOrder.allowCashFallback}
+            switchingToCash={switchingToCash}
+            onSwitchToCash={handleSwitchToCash}
+            myOrdersHref={`/student/dashboard?tab=orders&order=${pendingOrder.order.id}`}
+          />
         </div>
       </div>
     );
@@ -443,7 +399,7 @@ export function CheckoutClient() {
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    setRazorpaySetupWarning(null);
+    setShowCustomQrBill(false);
 
     if (!cart.isCanteenOpen) {
       showToast("Canteen is currently closed for new orders", "error");
@@ -477,7 +433,7 @@ export function CheckoutClient() {
         return;
       }
 
-      const createdOrder = orderJson.data.order;
+      const createdOrder: OrderDTO = orderJson.data.order;
       const allowCashFallback = cart.allowCashPayment;
 
       if (paymentMethod === "CASH") {
@@ -492,11 +448,18 @@ export function CheckoutClient() {
       }
 
       setPendingOrder({
-        id: createdOrder.id,
-        orderNumber: createdOrder.orderNumber,
-        totalAmount: createdOrder.totalAmount,
+        order: createdOrder,
         allowCashFallback,
       });
+
+      if (!cart.razorpayConfigured) {
+        await refreshCart();
+        setSubmitting(false);
+        setPaymentOutcome({ kind: "none" });
+        setShowCustomQrBill(true);
+        return;
+      }
+
       setPaymentOutcome({
         kind: "processing",
         orderNumber: createdOrder.orderNumber,
@@ -515,9 +478,7 @@ export function CheckoutClient() {
           setSubmitting(false);
           if (result.status === "not_configured") {
             setPaymentOutcome({ kind: "none" });
-            setRazorpaySetupWarning(
-              `Your order ${createdOrder.orderNumber} was saved in Payment Pending state, but Razorpay test credentials are not configured in this environment.`
-            );
+            setShowCustomQrBill(true);
             return;
           }
           if (result.status === "verified") {
@@ -672,13 +633,21 @@ export function CheckoutClient() {
                 />
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 font-bold text-sm text-[#171717]">
-                    <CreditCard className="w-4 h-4" />
+                    {cart.razorpayConfigured ? (
+                      <CreditCard className="w-4 h-4" />
+                    ) : (
+                      <QrCode className="w-4 h-4" />
+                    )}
                     <span>
-                      Pay Online (UPI Intent, Dynamic QR, Cards via Razorpay)
+                      {cart.razorpayConfigured
+                        ? "Pay Online (UPI Intent, Dynamic QR, Cards via Razorpay)"
+                        : "Pay Online (Custom UPI QR & Itemized Bill)"}
                     </span>
                   </div>
                   <p className="text-xs text-[#777777] mt-1">
-                    Supports GPay, PhonePe, Paytm UPI Intent &amp; QR with instant server verification.
+                    {cart.razorpayConfigured
+                      ? "Supports GPay, PhonePe, Paytm UPI Intent & QR with instant server verification."
+                      : "Generates your itemized custom bill with the canteen UPI QR code to scan and pay."}
                   </p>
                 </div>
               </label>

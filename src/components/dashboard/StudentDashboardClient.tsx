@@ -24,6 +24,7 @@ import {
   UtensilsCrossed,
   CreditCard,
   Banknote,
+  QrCode,
 } from "lucide-react";
 import type {
   CategoryDTO,
@@ -38,9 +39,10 @@ import { ORDER_STATUS_META } from "@/lib/utils/order-status";
 import { useApp } from "@/components/providers/AppProvider";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge, VegIndicator } from "@/components/ui/Badge";
-import { ConfirmDialog } from "@/components/ui/Modal";
+import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { OrderStatusTracker } from "@/components/orders/OrderStatusTracker";
 import { OrderReceiptModal } from "@/components/orders/OrderReceiptModal";
+import { CustomQrBill } from "@/components/orders/CustomQrBill";
 import { MenuExplorer } from "@/components/food/MenuExplorer";
 
 type StudentTab =
@@ -100,6 +102,7 @@ export function StudentDashboardClient({
   const [notifications, setNotifications] =
     useState<NotificationDTO[]>(initialNotifications);
   const [receiptOrder, setReceiptOrder] = useState<OrderDTO | null>(null);
+  const [qrBillOrder, setQrBillOrder] = useState<OrderDTO | null>(null);
   const [cancelTarget, setCancelTarget] = useState<OrderDTO | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reorderingId, setReorderingId] = useState<string | null>(null);
@@ -839,7 +842,7 @@ export function StudentDashboardClient({
                           (order.orderStatus === "PENDING" ||
                             order.orderStatus === "PAYMENT_PENDING") && (
                             <>
-                              {cart?.razorpayConfigured !== false && (
+                              {cart?.razorpayConfigured !== false ? (
                                 <Button
                                   variant="primary"
                                   size="sm"
@@ -848,6 +851,15 @@ export function StudentDashboardClient({
                                 >
                                   <CreditCard className="w-4 h-4" />
                                   {order.latestPayment ? "Retry UPI Payment" : "Complete Payment"}
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={() => setQrBillOrder(order)}
+                                >
+                                  <QrCode className="w-4 h-4" />
+                                  Pay via QR Bill
                                 </Button>
                               )}
                               {cart?.allowCashPayment !== false && (
@@ -1077,6 +1089,35 @@ export function StudentDashboardClient({
         open={Boolean(receiptOrder)}
         onClose={() => setReceiptOrder(null)}
       />
+
+      <Modal
+        open={Boolean(qrBillOrder)}
+        onClose={() => setQrBillOrder(null)}
+        title={
+          qrBillOrder
+            ? `Pay Bill — ${qrBillOrder.orderNumber}`
+            : "Scan QR & Pay Bill"
+        }
+        description={
+          qrBillOrder
+            ? `${formatDateTime(qrBillOrder.createdAt)} • Pickup: ${qrBillOrder.pickupTime}`
+            : undefined
+        }
+        maxWidth="max-w-3xl"
+      >
+        {qrBillOrder && (
+          <CustomQrBill
+            order={qrBillOrder}
+            allowCashFallback={cart?.allowCashPayment !== false}
+            switchingToCash={payingOrderId === qrBillOrder.id}
+            onSwitchToCash={async () => {
+              await handleSwitchOrderToCash(qrBillOrder);
+              setQrBillOrder(null);
+            }}
+            showHeader={false}
+          />
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}

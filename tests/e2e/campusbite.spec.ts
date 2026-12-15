@@ -86,16 +86,24 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await page.getByRole("button", { name: /Proceed to Checkout/i }).click();
     await expect(page).toHaveURL(/\/checkout/);
 
-    // Test Razorpay fallback when test keys are not set: never shows "Your cart is empty"
+    // Test Custom QR Bill fallback when Razorpay keys are not set: never shows "Your cart is empty" or setup warning
     await page.getByLabel(/Pay Online/i).check();
     await page
       .getByLabel(/Special Kitchen Instructions/i)
       .fill("E2E test extra sambar");
     await page.getByRole("button", { name: /Pay & Confirm/i }).click();
     await expect(
-      page.getByRole("heading", { name: /Online Payment Setup Required/i })
+      page.getByRole("heading", { name: /Scan QR & Pay Bill/i })
     ).toBeVisible();
+    await expect(page.getByText(/Online Payment Setup Required/i)).toHaveCount(0);
     await expect(page.getByText(/Your cart is empty/i)).toHaveCount(0);
+    await expect(page.getByText("Crispy Ghee Masala Dosa")).toBeVisible();
+    const qrImg = page.locator('img[src="/images/payment-qr.jpg"]');
+    await expect(qrImg).toBeVisible();
+    const qrLoaded = await qrImg.evaluate(
+      (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+    );
+    expect(qrLoaded).toBe(true);
 
     // 5. Switch saved order to Cash on Pickup and redirect to live order tracker
     await page.getByRole("button", { name: /Switch to Cash on Pickup/i }).click();

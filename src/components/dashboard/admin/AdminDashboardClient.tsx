@@ -806,7 +806,8 @@ export function AdminDashboardClient({
                             <Eye className="w-3.5 h-3.5" />
                             View
                           </Button>
-                          {order.orderStatus === "PENDING" && (
+                          {(order.orderStatus === "PENDING" ||
+                            order.orderStatus === "PAYMENT_PENDING") && (
                             <>
                               <Button
                                 size="sm"
