@@ -29,7 +29,6 @@ function LoginFormContent() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -61,11 +60,6 @@ function LoginFormContent() {
     } catch {
       setServerError("Network error. Please try again.");
     }
-  };
-
-  const fillDemo = (email: string, password: string) => {
-    setValue("email", email, { shouldValidate: true });
-    setValue("password", password, { shouldValidate: true });
   };
 
   return (
@@ -199,36 +193,6 @@ function LoginFormContent() {
               </a>
             </>
           )}
-
-          {/* Quick Seeded Demo Accounts for evaluation */}
-          <div className="pt-4 border-t border-[#F0F0E8]">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#777777] mb-2.5">
-              Quick Fill Seeded Accounts
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo("aarav@campusbite.edu", "Student@123")}
-                className="px-2.5 py-2 rounded-xl bg-[#FAFAF7] hover:bg-[#FFF3BF] border border-[#ECECE6] text-xs font-semibold text-[#171717] cursor-pointer transition"
-              >
-                Student
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo("kitchen@campusbite.edu", "Kitchen@123")}
-                className="px-2.5 py-2 rounded-xl bg-[#FAFAF7] hover:bg-[#FFF3BF] border border-[#ECECE6] text-xs font-semibold text-[#171717] cursor-pointer transition"
-              >
-                Kitchen
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo("admin@campusbite.edu", "Admin@123")}
-                className="px-2.5 py-2 rounded-xl bg-[#FAFAF7] hover:bg-[#FFF3BF] border border-[#ECECE6] text-xs font-semibold text-[#171717] cursor-pointer transition"
-              >
-                Admin
-              </button>
-            </div>
-          </div>
 
           <p className="text-center text-sm text-[#555555]">
             New to CampusBite?{" "}

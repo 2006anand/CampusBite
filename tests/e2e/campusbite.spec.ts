@@ -126,8 +126,10 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await expect(page).toHaveURL("/");
 
     // 8. Login as Kitchen Staff and advance order status
+    const kitchenPassword = process.env.SEED_KITCHEN_PASSWORD || "Kitchen@123";
     await page.goto("/login");
-    await page.getByRole("button", { name: "Kitchen" }).click();
+    await page.getByLabel("Email Address").fill("kitchen@campusbite.edu");
+    await page.getByLabel("Password").fill(kitchenPassword);
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/kitchen/);
 
@@ -148,8 +150,10 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await page.getByRole("button", { name: /Logout/i }).click();
 
     // 9. Login as Admin and verify Dashboard, Analytics, Orders & Menu tabs
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD || "Admin@123";
     await page.goto("/login");
-    await page.getByRole("button", { name: "Admin" }).click();
+    await page.getByLabel("Email Address").fill("admin@campusbite.edu");
+    await page.getByLabel("Password").fill(adminPassword);
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard/);
     await expect(page.getByText("Today's Revenue")).toBeVisible();
@@ -213,8 +217,13 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page.getByText(/Invalid email or password/i)).toBeVisible();
 
+    // Ensure no hardcoded Quick Fill demo buttons are exposed on /login
+    await expect(page.getByText(/Quick Fill Seeded Accounts/i)).toHaveCount(0);
+
     // Valid seeded student login
-    await page.getByRole("button", { name: "Student" }).click();
+    const studentPassword = process.env.SEED_STUDENT_PASSWORD || "Student@123";
+    await page.getByLabel("Email Address").fill("aarav@campusbite.edu");
+    await page.getByLabel("Password").fill(studentPassword);
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/student\/dashboard/);
 

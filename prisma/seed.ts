@@ -1,14 +1,56 @@
+import crypto from "node:crypto";
 import { PrismaClient, OrderStatus, PaymentMethod, PaymentStatus, PaymentRecordStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+function resolveSeedPassword(
+  envKey: string,
+  devFallback: string,
+  email: string
+): string {
+  const configured = process.env[envKey]?.trim();
+  if (configured) {
+    return configured;
+  }
+
+  const isProdRuntime =
+    process.env.NODE_ENV === "production" ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
+    Boolean(process.env.VERCEL);
+
+  if (isProdRuntime) {
+    console.warn(
+      `[CampusBite Seed] ${envKey} is not set in production; generating a random initial password for ${email}.`
+    );
+    return crypto.randomBytes(18).toString("base64url");
+  }
+
+  return devFallback;
+}
+
 async function main() {
   console.log("Seeding CampusBite MySQL database...");
 
-  const adminHash = await bcrypt.hash("Admin@123", 12);
-  const kitchenHash = await bcrypt.hash("Kitchen@123", 12);
-  const studentHash = await bcrypt.hash("Student@123", 12);
+  const adminPassword = resolveSeedPassword(
+    "SEED_ADMIN_PASSWORD",
+    "Admin@123",
+    "admin@campusbite.edu"
+  );
+  const kitchenPassword = resolveSeedPassword(
+    "SEED_KITCHEN_PASSWORD",
+    "Kitchen@123",
+    "kitchen@campusbite.edu"
+  );
+  const studentPassword = resolveSeedPassword(
+    "SEED_STUDENT_PASSWORD",
+    "Student@123",
+    "aarav@campusbite.edu"
+  );
+
+  const adminHash = await bcrypt.hash(adminPassword, 12);
+  const kitchenHash = await bcrypt.hash(kitchenPassword, 12);
+  const studentHash = await bcrypt.hash(studentPassword, 12);
 
   const admin = await prisma.user.upsert({
     where: { email: "admin@campusbite.edu" },

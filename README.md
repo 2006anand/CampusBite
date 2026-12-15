@@ -418,14 +418,14 @@ npx prisma migrate dev
 npm run db:seed
 ```
 
-#### Seeded Demo Accounts
-| Role | Email (Username) | Password | Portal Path |
-| --- | --- | --- | --- |
-| **Admin** | `admin@campusbite.edu` | `Admin@123` | `/admin/dashboard` |
-| **Kitchen** | `kitchen@campusbite.edu` | `Kitchen@123` | `/kitchen` |
-| **Student** | `aarav@campusbite.edu` | `Student@123` | `/student/dashboard` |
+Set `SEED_ADMIN_PASSWORD`, `SEED_KITCHEN_PASSWORD`, and `SEED_STUDENT_PASSWORD` in `.env` (or your hosting environment variables) before running `prisma/seed.ts` in production; otherwise random initial passwords are generated automatically in production environments.
 
-*(Additional sample students seeded in `prisma/seed.ts`: `priya@campusbite.edu` and `rohan@campusbite.edu`, password `Student@123`.)*
+#### Seeded Accounts (`prisma/seed.ts`)
+| Role | Email (Username) | Password Source | Portal Path |
+| --- | --- | --- | --- |
+| **Admin** | `admin@campusbite.edu` | `SEED_ADMIN_PASSWORD` env var (local dev fallback in non-production) | `/admin/dashboard` |
+| **Kitchen** | `kitchen@campusbite.edu` | `SEED_KITCHEN_PASSWORD` env var (local dev fallback in non-production) | `/kitchen` |
+| **Student** | `aarav@campusbite.edu` (plus `priya@campusbite.edu`, `rohan@campusbite.edu`) | `SEED_STUDENT_PASSWORD` env var (local dev fallback in non-production) | `/student/dashboard` |
 
 ### 5. Start the App
 ```bash
@@ -453,6 +453,9 @@ Defined in `.env.example`:
 | `CLOUDINARY_CLOUD_NAME` | Optional | Enables Cloudinary dish photo uploads (falls back to `/public/uploads`) |
 | `CLOUDINARY_API_KEY` | Optional | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Optional | Cloudinary API secret |
+| `SEED_ADMIN_PASSWORD` | Production recommended | Initial password for `admin@campusbite.edu` when running `prisma/seed.ts` |
+| `SEED_KITCHEN_PASSWORD` | Production recommended | Initial password for `kitchen@campusbite.edu` when running `prisma/seed.ts` |
+| `SEED_STUDENT_PASSWORD` | Optional | Initial password for seeded student accounts when running `prisma/seed.ts` |
 
 ---
 
@@ -491,6 +494,7 @@ The repository includes `railway.json`, `Dockerfile`, and `scripts/railway-start
    - `DATABASE_URL`: `${{MySQL.MYSQL_URL}}` (Note: `scripts/railway-start.mjs` also accepts `MYSQL_URL`, `MYSQL_PRIVATE_URL`, `MYSQL_PUBLIC_URL`, or individual `MYSQLHOST` / `MYSQLUSER` / `MYSQLPASSWORD` / `MYSQLDATABASE` / `MYSQLPORT` vars).
    - `AUTH_SECRET`: strong 32+ character secret.
    - `NEXT_PUBLIC_APP_URL`: `https://<your-service>.up.railway.app`.
+   - `SEED_ADMIN_PASSWORD` & `SEED_KITCHEN_PASSWORD`: strong initial passwords used if seeding an empty database on first boot.
    - Optional integrations: Razorpay, Google OAuth, Cloudinary credentials.
 4. On container startup, `npm run start:railway` runs `prisma migrate deploy` (with retries), automatically seeds the database once if `User` and `Category` tables are empty, and starts Next.js listening on `0.0.0.0:$PORT`.
 5. Verify healthcheck at `GET https://<your-service>.up.railway.app/api/health`.
