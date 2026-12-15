@@ -23,6 +23,9 @@ import {
   RefreshCw,
   UtensilsCrossed,
   ArrowLeft,
+  Check,
+  X,
+  KeyRound,
 } from "lucide-react";
 import type {
   CanteenSettingsDTO,
@@ -120,7 +123,21 @@ export function AdminDashboardClient({
   const [selectedOrder, setSelectedOrder] = useState<OrderDTO | null>(null);
   const [rejectTarget, setRejectTarget] = useState<OrderDTO | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [deleteOrderTarget, setDeleteOrderTarget] = useState<OrderDTO | null>(
+    null
+  );
   const [updatingOrder, setUpdatingOrder] = useState(false);
+
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [editingPriceValue, setEditingPriceValue] = useState("");
+  const [savingPrice, setSavingPrice] = useState(false);
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const [foodModalOpen, setFoodModalOpen] = useState(false);
   const [editingFood, setEditingFood] = useState<FoodItemDTO | null>(null);
@@ -243,9 +260,102 @@ export function AdminDashboardClient({
       showToast(`Order updated to ${nextStatus}`, "success");
       setRejectTarget(null);
       setRejectReason("");
+      if (selectedOrder?.id === orderId) {
+        setSelectedOrder(json.data.order);
+      }
       await Promise.all([refreshOrders(), refreshAnalytics()]);
     } finally {
       setUpdatingOrder(false);
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!deleteOrderTarget) return;
+    setUpdatingOrder(true);
+    try {
+      const res = await fetch(`/api/admin/orders/${deleteOrderTarget.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast(json.error || "Could not delete order", "error");
+        return;
+      }
+      showToast(
+        `Order ${deleteOrderTarget.orderNumber} deleted`,
+        "info"
+      );
+      if (selectedOrder?.id === deleteOrderTarget.id) {
+        setSelectedOrder(null);
+      }
+      setDeleteOrderTarget(null);
+      await Promise.all([
+        refreshOrders(),
+        refreshAnalytics(),
+        fetch("/api/admin/payments", { cache: "no-store" })
+          .then((r) => r.json())
+          .then((j) => j.success && setPayments(j.data.payments)),
+      ]);
+    } finally {
+      setUpdatingOrder(false);
+    }
+  };
+
+  const handleQuickSavePrice = async (food: FoodItemDTO) => {
+    const parsedPrice = Number(editingPriceValue);
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      showToast("Enter a valid positive price", "error");
+      return;
+    }
+    setSavingPrice(true);
+    try {
+      const res = await fetch(`/api/admin/food/${food.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ price: parsedPrice }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast(json.error || "Failed to update price", "error");
+        return;
+      }
+      setEditingPriceId(null);
+      showToast(`${food.name} price updated`, "success");
+      await Promise.all([refreshFoodsAndCategories(), refreshAnalytics()]);
+    } finally {
+      setSavingPrice(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      showToast("New passwords do not match", "error");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch("/api/profile/password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast(json.error || "Could not update password", "error");
+        return;
+      }
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+      showToast("Admin password updated successfully", "success");
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -522,6 +632,7 @@ export function AdminDashboardClient({
               <button
                 key={item.id}
                 type="button"
+                aria-label={item.label}
                 onClick={() => setActiveTab(item.id)}
                 className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition cursor-pointer ${
                   active
@@ -530,7 +641,18 @@ export function AdminDashboardClient({
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                {item.label}
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.id === "orders" && analytics.summary.pendingOrders > 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      active
+                        ? "bg-[#171717] text-[#FFD43B]"
+                        : "bg-[#FFD43B] text-[#171717]"
+                    }`}
+                  >
+                    {analytics.summary.pendingOrders}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -672,7 +794,8 @@ export function AdminDashboardClient({
                       <th className="text-left py-2.5 pr-4">Student</th>
                       <th className="text-left py-2.5 pr-4">Amount</th>
                       <th className="text-left py-2.5 pr-4">Status</th>
-                      <th className="text-left py-2.5">Date</th>
+                      <th className="text-left py-2.5 pr-4">Date</th>
+                      <th className="text-right py-2.5">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0F0E8]">
@@ -691,8 +814,18 @@ export function AdminDashboardClient({
                             className={ORDER_STATUS_META[o.orderStatus].badgeBg}
                           />
                         </td>
-                        <td className="py-3 text-xs text-[#777777]">
+                        <td className="py-3 pr-4 text-xs text-[#777777]">
                           {formatDateTime(o.createdAt)}
+                        </td>
+                        <td className="py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSelectedOrder(o)}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            View
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -723,6 +856,7 @@ export function AdminDashboardClient({
                 className="h-10 px-3 rounded-xl border border-[#E5E5DC] text-sm font-medium"
               >
                 <option value="ALL">All Statuses</option>
+                <option value="PAYMENT_PENDING">Payment Pending (QR)</option>
                 <option value="PENDING">Pending</option>
                 <option value="CONFIRMED">Confirmed</option>
                 <option value="PREPARING">Preparing</option>
@@ -877,6 +1011,32 @@ export function AdminDashboardClient({
                               Complete
                             </Button>
                           )}
+                          {(order.orderStatus === "CONFIRMED" ||
+                            order.orderStatus === "PREPARING") && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={updatingOrder}
+                              onClick={() =>
+                                void handleOrderStatusChange(
+                                  order.id,
+                                  "CANCELLED"
+                                )
+                              }
+                            >
+                              Cancel
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={updatingOrder}
+                            aria-label={`Delete order ${order.orderNumber}`}
+                            onClick={() => setDeleteOrderTarget(order)}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -946,7 +1106,59 @@ export function AdminDashboardClient({
                         {food.category?.name}
                       </td>
                       <td className="px-4 py-3.5 font-bold">
-                        {formatCurrency(food.price)}
+                        {editingPriceId === food.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              step="0.5"
+                              min="1"
+                              aria-label={`Edit price for ${food.name}`}
+                              value={editingPriceValue}
+                              onChange={(e) =>
+                                setEditingPriceValue(e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void handleQuickSavePrice(food);
+                                } else if (e.key === "Escape") {
+                                  setEditingPriceId(null);
+                                }
+                              }}
+                              className="w-20 h-8 px-2 rounded-lg border border-[#E5E5DC] text-xs font-bold bg-white"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingPrice}
+                              aria-label={`Save price for ${food.name}`}
+                              onClick={() => void handleQuickSavePrice(food)}
+                              className="p-1.5 rounded-lg bg-[#16A34A] text-white hover:opacity-90 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Cancel price edit"
+                              onClick={() => setEditingPriceId(null)}
+                              className="p-1.5 rounded-lg border border-[#E5E5DC] text-[#555555] hover:bg-[#FAFAF7] cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            title="Click to edit price"
+                            onClick={() => {
+                              setEditingPriceId(food.id);
+                              setEditingPriceValue(String(food.price));
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[#FFF3BF]/70 transition cursor-pointer"
+                          >
+                            <span>{formatCurrency(food.price)}</span>
+                            <Pencil className="w-3 h-3 text-[#777777]" />
+                          </button>
+                        )}
                       </td>
                       <td className="px-4 py-3.5">
                         <button
@@ -993,6 +1205,7 @@ export function AdminDashboardClient({
                           onClick={() => setDeleteFoodTarget(food)}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
+                          Delete
                         </Button>
                       </td>
                     </tr>
@@ -1525,6 +1738,83 @@ export function AdminDashboardClient({
             </Button>
           </form>
         )}
+
+        {activeTab === "settings" && (
+          <form
+            onSubmit={handleChangePassword}
+            className="bg-white rounded-3xl border border-[#ECECE6] p-6 sm:p-8 max-w-2xl space-y-4"
+          >
+            <div className="flex items-center gap-2.5 pb-2 border-b border-[#F0F0E8]">
+              <KeyRound className="w-5 h-5 text-[#171717]" />
+              <div>
+                <h2 className="font-bold text-base text-[#171717]">
+                  Admin Account Security
+                </h2>
+                <p className="text-xs text-[#777777]">
+                  Rotate the Admin password anytime.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#555555] mb-1.5">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={passwordForm.currentPassword}
+                  onChange={(e) =>
+                    setPasswordForm({
+                      ...passwordForm,
+                      currentPassword: e.target.value,
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#E5E5DC] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#555555] mb-1.5">
+                  New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={passwordForm.newPassword}
+                  onChange={(e) =>
+                    setPasswordForm({
+                      ...passwordForm,
+                      newPassword: e.target.value,
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#E5E5DC] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#555555] mb-1.5">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) =>
+                    setPasswordForm({
+                      ...passwordForm,
+                      confirmPassword: e.target.value,
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#E5E5DC] text-sm"
+                />
+              </div>
+            </div>
+            <Button type="submit" variant="dark" loading={savingPassword}>
+              Update Admin Password
+            </Button>
+          </form>
+        )}
       </main>
 
       {/* Order Details Modal */}
@@ -1553,9 +1843,23 @@ export function AdminDashboardClient({
                   </span>
                 </div>
               ))}
-              <div className="pt-2 border-t border-[#E5E5DC] flex justify-between font-extrabold">
-                <span>Total</span>
-                <span>{formatCurrency(selectedOrder.totalAmount)}</span>
+              <div className="pt-2 border-t border-[#E5E5DC] space-y-1 text-xs text-[#555555]">
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(selectedOrder.subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tax</span>
+                  <span>{formatCurrency(selectedOrder.tax)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Service Charge</span>
+                  <span>{formatCurrency(selectedOrder.serviceCharge)}</span>
+                </div>
+                <div className="pt-1.5 border-t border-[#E5E5DC] flex justify-between font-extrabold text-sm text-[#171717]">
+                  <span>Total</span>
+                  <span>{formatCurrency(selectedOrder.totalAmount)}</span>
+                </div>
               </div>
             </div>
             <p>
@@ -1571,6 +1875,55 @@ export function AdminDashboardClient({
                 {selectedOrder.specialInstructions}
               </p>
             )}
+            {selectedOrder.rejectionReason && (
+              <p className="text-[#DC2626]">
+                <strong>Rejection Reason:</strong>{" "}
+                {selectedOrder.rejectionReason}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[#ECECE6]">
+              {(selectedOrder.orderStatus === "PENDING" ||
+                selectedOrder.orderStatus === "PAYMENT_PENDING") && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={updatingOrder}
+                    onClick={() =>
+                      void handleOrderStatusChange(
+                        selectedOrder.id,
+                        "CONFIRMED"
+                      )
+                    }
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={updatingOrder}
+                    onClick={() => {
+                      setRejectTarget(selectedOrder);
+                      setSelectedOrder(null);
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </>
+              )}
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={updatingOrder}
+                onClick={() => {
+                  setDeleteOrderTarget(selectedOrder);
+                  setSelectedOrder(null);
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Order
+              </Button>
+            </div>
           </div>
         )}
       </Modal>
@@ -1873,6 +2226,17 @@ export function AdminDashboardClient({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteOrderTarget)}
+        onClose={() => setDeleteOrderTarget(null)}
+        onConfirm={handleDeleteOrder}
+        title="Delete order?"
+        message={`Permanently delete order ${deleteOrderTarget?.orderNumber} (${formatCurrency(
+          deleteOrderTarget?.totalAmount ?? 0
+        )})? This removes its order items and payment records and cannot be undone.`}
+        confirmLabel="Delete Order"
+      />
 
       <ConfirmDialog
         open={Boolean(deleteFoodTarget)}

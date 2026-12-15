@@ -361,7 +361,7 @@ CampusBite/
 | | `GET /api/auth/me` | Authenticated | Returns current logged-in user session profile |
 | | `GET /api/auth/google`, `GET /api/auth/google/callback` | Public | Optional Google OAuth 2.0 login flow |
 | | `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` | Public | Token-based password reset workflow |
-| | `PATCH /api/profile` | Authenticated | Updates user name/phone |
+| | `PATCH /api/profile`, `PATCH /api/profile/password` | Authenticated | Updates user name/phone or rotates account password |
 | **Catalog & Cart** | `GET /api/categories`, `GET /api/food`, `GET /api/food/[id]` | Public | Lists categories and searches/filters menu items |
 | | `GET /api/cart`, `POST /api/cart/items`, `PATCH / DELETE /api/cart/items/[id]` | Authenticated | Manages persistent MySQL cart & pricing summary |
 | **Student Orders & Alerts** | `GET / POST /api/orders` | Authenticated | Lists student's orders or creates order from cart inside `Serializable` TX |
@@ -377,7 +377,7 @@ CampusBite/
 | **Kitchen** | `GET /api/kitchen/orders` | `KITCHEN`, `ADMIN` | Lists active kitchen queue (excludes unpaid `PAYMENT_PENDING` orders) |
 | | `PATCH /api/kitchen/orders/[id]/status` | `KITCHEN`, `ADMIN` | Advances preparation/pickup statuses |
 | **Admin Management** | `GET /api/admin/analytics` | `ADMIN` | Aggregated KPIs, revenue trends, top dishes & distributions |
-| | `GET /api/admin/orders`, `PATCH /api/admin/orders/[id]/status` | `ADMIN` | Searches all orders and accepts/updates/rejects orders (including `PAYMENT_PENDING`) |
+| | `GET /api/admin/orders`, `GET / DELETE /api/admin/orders/[id]`, `PATCH .../status` | `ADMIN` | Searches, inspects, accepts/updates/rejects, or deletes orders (including `PAYMENT_PENDING`) |
 | | `GET / POST /api/admin/food`, `PATCH / DELETE /api/admin/food/[id]` | `ADMIN` | Creates, edits, toggles availability, or removes menu items |
 | | `GET / POST /api/admin/categories`, `PATCH / DELETE /api/admin/categories/[id]` | `ADMIN` | Manages food categories |
 | | `GET /api/admin/students`, `PATCH /api/admin/students/[id]` | `ADMIN` | Lists student accounts and toggles active status |
@@ -456,6 +456,7 @@ Defined in `.env.example`:
 | `SEED_ADMIN_PASSWORD` | Production recommended | Initial password for `admin@campusbite.edu` when running `prisma/seed.ts` |
 | `SEED_KITCHEN_PASSWORD` | Production recommended | Initial password for `kitchen@campusbite.edu` when running `prisma/seed.ts` |
 | `SEED_STUDENT_PASSWORD` | Optional | Initial password for seeded student accounts when running `prisma/seed.ts` |
+| `SEED_SINGLE_ADMIN` | Production optional | Set `"true"` to seed only the single Admin account (`admin@campusbite.edu`) without separate kitchen staff |
 
 ---
 

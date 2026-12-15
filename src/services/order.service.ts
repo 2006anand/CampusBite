@@ -468,6 +468,12 @@ export async function updateOrderStatus(
     existing.paymentMethod === "CASH" &&
     existing.paymentStatus === "PENDING";
 
+  const shouldMarkQrPaid =
+    actor.role === "ADMIN" &&
+    existing.orderStatus === "PAYMENT_PENDING" &&
+    nextStatus === "CONFIRMED" &&
+    existing.paymentStatus === "PENDING";
+
   const updated = await prisma.$transaction(async (tx) => {
     const order = await tx.order.update({
       where: { id: orderId },
@@ -475,7 +481,8 @@ export async function updateOrderStatus(
         orderStatus: nextStatus,
         rejectionReason:
           nextStatus === "REJECTED" ? rejectionReason?.trim() ?? null : existing.rejectionReason,
-        paymentStatus: shouldMarkCashPaid ? "PAID" : existing.paymentStatus,
+        paymentStatus:
+          shouldMarkCashPaid || shouldMarkQrPaid ? "PAID" : existing.paymentStatus,
       },
       include: {
         items: true,
@@ -514,4 +521,47 @@ export async function updateOrderStatus(
   });
 
   return serializeOrder(updated);
+}
+
+export async function deleteOrderByAdmin(
+  orderId: string,
+  actorId: string
+): Promise<{ deleted: true; orderNumber: string }> {
+  const existing = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      orderNumber: true,
+      orderStatus: true,
+      paymentMethod: true,
+      totalAmount: true,
+    },
+  });
+
+  if (!existing) {
+    throw new OrderError("Order not found", 404);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "ORDER_DELETED",
+        entityType: "Order",
+        entityId: existing.id,
+        metadata: {
+          orderNumber: existing.orderNumber,
+          orderStatus: existing.orderStatus,
+          paymentMethod: existing.paymentMethod,
+          totalAmount: Number(existing.totalAmount),
+        },
+      },
+    });
+
+    await tx.order.delete({
+      where: { id: orderId },
+    });
+  });
+
+  return { deleted: true, orderNumber: existing.orderNumber };
 }

@@ -160,11 +160,25 @@ test.describe("CampusBite End-to-End Production Flow", () => {
 
     await page.getByRole("button", { name: "Orders", exact: true }).click();
     await expect(page.getByText(orderNumber).first()).toBeVisible();
+    await page
+      .getByRole("button", { name: `Delete order ${orderNumber}` })
+      .click();
+    await page.getByRole("button", { name: "Delete Order", exact: true }).click();
+    await expect(page.getByText(`Order ${orderNumber} deleted`)).toBeVisible();
 
     await page
       .getByRole("button", { name: "Menu Management", exact: true })
       .click();
     await expect(page.getByText("Crispy Ghee Masala Dosa").first()).toBeVisible();
+    const dosaRow = page.locator("tr", { hasText: "Crispy Ghee Masala Dosa" }).first();
+    await dosaRow.getByTitle("Click to edit price").click();
+    await page.getByLabel("Edit price for Crispy Ghee Masala Dosa").fill("90");
+    await page.getByRole("button", { name: "Save price for Crispy Ghee Masala Dosa" }).click();
+    await expect(page.getByText("Crispy Ghee Masala Dosa price updated")).toBeVisible();
+    await dosaRow.getByTitle("Click to edit price").click();
+    await page.getByLabel("Edit price for Crispy Ghee Masala Dosa").fill("85");
+    await page.getByRole("button", { name: "Save price for Crispy Ghee Masala Dosa" }).click();
+    await expect(page.getByText("Crispy Ghee Masala Dosa price updated")).toBeVisible();
 
     await page.getByRole("button", { name: "Analytics", exact: true }).click();
     await expect(page.getByText("Weekly Revenue")).toBeVisible();
@@ -173,6 +187,9 @@ test.describe("CampusBite End-to-End Production Flow", () => {
     await expect(
       page.getByRole("button", { name: /Save Canteen Settings/i })
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Update Admin Password/i })
+    ).toBeVisible();
   });
 
   test("API security: unauthenticated and unauthorized access is blocked", async ({
@@ -180,6 +197,9 @@ test.describe("CampusBite End-to-End Production Flow", () => {
   }) => {
     const unauthAdmin = await request.get("/api/admin/analytics");
     expect(unauthAdmin.status()).toBe(401);
+
+    const unauthDeleteOrder = await request.delete("/api/admin/orders/fake-id");
+    expect(unauthDeleteOrder.status()).toBe(401);
 
     const unauthCart = await request.get("/api/cart");
     expect(unauthCart.status()).toBe(401);

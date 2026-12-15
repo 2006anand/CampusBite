@@ -64,17 +64,21 @@ async function main() {
     },
   });
 
-  const kitchen = await prisma.user.upsert({
-    where: { email: "kitchen@campusbite.edu" },
-    update: {},
-    create: {
-      name: "Chef Vikram",
-      email: "kitchen@campusbite.edu",
-      passwordHash: kitchenHash,
-      role: "KITCHEN",
-      phone: "+91 98765 00002",
-    },
-  });
+  const singleAdminOnly = process.env.SEED_SINGLE_ADMIN === "true";
+
+  const kitchen = singleAdminOnly
+    ? null
+    : await prisma.user.upsert({
+        where: { email: "kitchen@campusbite.edu" },
+        update: {},
+        create: {
+          name: "Chef Vikram",
+          email: "kitchen@campusbite.edu",
+          passwordHash: kitchenHash,
+          role: "KITCHEN",
+          phone: "+91 98765 00002",
+        },
+      });
 
   const aarav = await prisma.user.upsert({
     where: { email: "aarav@campusbite.edu" },
@@ -665,7 +669,11 @@ async function main() {
         action: "SEED_INITIALIZED",
         entityType: "SYSTEM",
         entityId: "default",
-        metadata: { seededBy: admin.email, kitchenStaff: kitchen.email },
+        metadata: {
+          seededBy: admin.email,
+          kitchenStaff: kitchen?.email ?? null,
+          singleAdminOnly,
+        },
       },
     });
   }
