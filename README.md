@@ -18,6 +18,7 @@ A full-stack college canteen food ordering, kitchen display system (KDS), dual U
   - [3. Order Fulfillment State Machine & Role Guards](#3-order-fulfillment-state-machine--role-guards)
   - [4. Authentication & RBAC Session Flow](#4-authentication--rbac-session-flow)
   - [5. Payment Record & Refund State Machine](#5-payment-record--refund-state-machine)
+  - [6. Visual ER & Data Flow Diagrams (JPEG, PDF & ZIP)](#6-visual-er--data-flow-diagrams-jpeg-pdf--zip)
 - [Role-Based Portals](#role-based-portals)
 - [Database Schema (MySQL 8 + Prisma 6)](#database-schema-mysql-8--prisma-6)
 - [Project Structure](#project-structure)
@@ -267,6 +268,47 @@ stateDiagram-v2
 
 ---
 
+### 6. Visual ER & Data Flow Diagrams (JPEG, PDF & ZIP)
+
+All architectural diagrams below are maintained in [`docs/diagrams/`](docs/diagrams/) in high-resolution **JPEG** format alongside a print-ready **4-page A3 PDF** and a bundled **ZIP archive** for easy offline viewing or project reports.
+
+#### Direct Downloads
+
+| Deliverable | Format | Size | Direct Download | Repository File |
+| :--- | :--- | :--- | :--- | :--- |
+| **All-in-One Archive** (4 JPEGs + 4-page PDF) | `.zip` | ~6.1 MB | [Download ZIP](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Diagrams.zip) | [`docs/diagrams/CampusBite-Diagrams.zip`](docs/diagrams/CampusBite-Diagrams.zip) |
+| **Combined Architecture Booklet** (All 4 Diagrams) | `.pdf` | ~3.9 MB | [Download PDF](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Architecture-Diagrams.pdf) | [`docs/diagrams/CampusBite-Architecture-Diagrams.pdf`](docs/diagrams/CampusBite-Architecture-Diagrams.pdf) |
+| **Entity-Relationship Diagram** (15 Tables, 7 Enums) | `.jpg` | ~1.4 MB | [Download JPEG](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/er-diagram.jpg) | [`docs/diagrams/er-diagram.jpg`](docs/diagrams/er-diagram.jpg) |
+| **DFD Level 0** — Context Diagram (`0.0`) | `.jpg` | ~537 KB | [Download JPEG](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-0.jpg) | [`docs/diagrams/dfd-level-0.jpg`](docs/diagrams/dfd-level-0.jpg) |
+| **DFD Level 1** — System Overview (`1.0`–`6.0`, `D1`–`D7`) | `.jpg` | ~945 KB | [Download JPEG](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-1.jpg) | [`docs/diagrams/dfd-level-1.jpg`](docs/diagrams/dfd-level-1.jpg) |
+| **DFD Level 2** — Checkout, Dual Payment & Kitchen Routing | `.jpg` | ~996 KB | [Download JPEG](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-2.jpg) | [`docs/diagrams/dfd-level-2.jpg`](docs/diagrams/dfd-level-2.jpg) |
+
+#### Entity-Relationship (ER) Diagram — MySQL 8 + Prisma 6
+
+![CampusBite ER Diagram](docs/diagrams/er-diagram.jpg)
+
+Download: [High-Res JPEG (`er-diagram.jpg`)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/er-diagram.jpg) · [Printable PDF](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Architecture-Diagrams.pdf)
+
+#### DFD Level 0 — System Context & External Entities
+
+![CampusBite DFD Level 0 Context Diagram](docs/diagrams/dfd-level-0.jpg)
+
+Download: [High-Res JPEG (`dfd-level-0.jpg`)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-0.jpg)
+
+#### DFD Level 1 — Subsystems (`1.0`–`6.0`) & Data Stores (`D1`–`D7`)
+
+![CampusBite DFD Level 1 System Overview](docs/diagrams/dfd-level-1.jpg)
+
+Download: [High-Res JPEG (`dfd-level-1.jpg`)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-1.jpg)
+
+#### DFD Level 2 — Order Checkout (`3.1`–`3.3`), Dual Payment / Custom QR (`4.1`–`4.4`) & Kitchen Routing (`5.1`–`5.2`)
+
+![CampusBite DFD Level 2 Transaction and Fulfillment Decomposition](docs/diagrams/dfd-level-2.jpg)
+
+Download: [High-Res JPEG (`dfd-level-2.jpg`)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-2.jpg)
+
+---
+
 ## Role-Based Portals
 
 | Portal | Route(s) | Allowed Roles | Capabilities |
@@ -309,7 +351,8 @@ CampusBite/
 ├── railway.json                    # Railway build/deploy & /api/health configuration
 ├── vercel.json                     # Vercel security headers & Prisma build command
 ├── docs/
-│   └── UPI_PAYMENT_GUIDE.md        # Detailed Razorpay & UPI payment operations guide
+│   ├── UPI_PAYMENT_GUIDE.md        # Detailed Razorpay & UPI payment operations guide
+│   └── diagrams/                   # ER & DFD (0, 1, 2) JPEGs, printable PDF & ZIP bundle
 ├── prisma/
 │   ├── schema.prisma               # MySQL 8 Prisma schema (15 models)
 │   ├── seed.ts                     # Seeds demo users, settings, categories, menu & sample orders
@@ -520,5 +563,6 @@ The repository includes `railway.json`, `Dockerfile`, and `scripts/railway-start
 
 ## Related Documentation
 
+- [`docs/diagrams/CampusBite-Architecture-Diagrams.pdf`](docs/diagrams/CampusBite-Architecture-Diagrams.pdf) — Printable 4-page A3 booklet combining the ER diagram and DFD Levels 0–2 ([Download ZIP](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Diagrams.zip)).
 - [`docs/UPI_PAYMENT_GUIDE.md`](docs/UPI_PAYMENT_GUIDE.md) — Deep dive into Razorpay Checkout, UPI Intent, webhook signatures, and refund operations.
 - [`DEVELOPMENT.md`](DEVELOPMENT.md) — Phase-by-phase build tracker and environment notes.
