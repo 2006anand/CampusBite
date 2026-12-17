@@ -274,9 +274,12 @@ All architectural diagrams below are maintained in [`docs/diagrams/`](docs/diagr
 
 #### Direct Downloads (Standard & ISO A4 Page Format)
 
+> **Tip:** To download all A4-ready **JPEG** images in one click as files (instead of opening image previews in browser tabs), use **[Download All A4 JPEGs (.zip)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-A4-JPEG.zip)**.
+
 | Deliverable | Format | Size | Direct Download | A4 Format (`297×210 mm`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **All-in-One Archive** (A4 PDF + A4 JPEGs + Full JPEGs) | `.zip` | ~6.0 MB | [Download ZIP](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Diagrams.zip) | Included (`a4/` + A4 PDF) |
+| **A4 JPEGs Bundle** (All 4 ISO A4 JPEGs, `3508×2480`) | `.zip` (`*.jpg`) | ~2.2 MB | [Download A4 JPEGs (.zip)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-A4-JPEG.zip) | [`docs/diagrams/CampusBite-A4-JPEG.zip`](docs/diagrams/CampusBite-A4-JPEG.zip) |
+| **All-in-One Archive** (A4 PDF + A4 JPEGs + Full JPEGs) | `.zip` | ~6.0 MB | [Download Full Archive (.zip)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Diagrams.zip) | Included (`a4/` + A4 PDF) |
 | **Combined A4 Architecture PDF** (All 4 Diagrams, Vector) | `.pdf` | ~1.4 MB | [Download A4 PDF](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/CampusBite-Architecture-Diagrams-A4.pdf) | [`CampusBite-Architecture-Diagrams-A4.pdf`](docs/diagrams/CampusBite-Architecture-Diagrams-A4.pdf) |
 | **Entity-Relationship Diagram** (15 Tables, 7 Enums) | `.jpg` | ~1.4 MB / ~967 KB (A4) | [Full JPEG](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/er-diagram.jpg) | [A4 JPEG (`3508×2480`)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/a4/er-diagram-a4.jpg) |
 | **DFD Level 0** — Context Diagram (`0.0`) | `.jpg` | ~537 KB / ~602 KB (A4) | [Full JPEG](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/dfd-level-0.jpg) | [A4 JPEG (`3508×2480`)](https://github.com/2006anand/CampusBite/raw/main/docs/diagrams/a4/dfd-level-0-a4.jpg) |
